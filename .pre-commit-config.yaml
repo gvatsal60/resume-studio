@@ -42,7 +42,7 @@ repos:
       - id: python-use-type-annotations
   # Runs mypy to check Python type annotations.
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: "v2.4.1"
+    rev: "v2.5.0"
     hooks:
       - id: mypy
   # ShellCheck hook for linting shell scripts
@@ -95,7 +95,7 @@ repos:
         entry: cmd --githook pre-commit
   # Markdownlint for linting Markdown files
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.24.2
+    rev: v0.25.0
     hooks:
       - id: markdownlint-cli2
         args: [--fix]
