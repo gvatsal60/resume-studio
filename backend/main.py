@@ -16,6 +16,8 @@ app = fastapi.FastAPI(title="Resume Builder", version="1.0.0")
 FRONTEND_DIR = pathlib.Path(__file__).resolve().parent.parent / "frontend"
 RENDER_FAILED = "Render failed"
 
+logger = logging.getLogger(__name__)
+
 
 def _json_error(status_code: int, detail: str, errors: list[str]) -> JSONResponse:
     return JSONResponse(
@@ -29,7 +31,7 @@ async def _parse_json_body(
 ) -> tuple[dict | None, JSONResponse | None]:
     try:
         data = await request.json()
-    except Exception:
+    except ValueError:
         return None, _json_error(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Invalid JSON body",
@@ -54,7 +56,7 @@ def _render_pdf(data: dict) -> tuple[bytes | None, JSONResponse | None]:
             exc.errors,
         )
     except Exception:
-        logging.exception(RENDER_FAILED)
+        logger.exception(RENDER_FAILED)
         return None, _json_error(
             status.HTTP_500_INTERNAL_SERVER_ERROR,
             RENDER_FAILED,
@@ -100,8 +102,7 @@ async def api_render(request: fastapi.Request) -> fastapi.responses.Response:
         return result
     data, pdf_bytes = result
     name = (data.get("cv") or {}).get("name") or "Resume"
-    safe_name = "".join(
-        c if c.isalnum() or c in " -_" else "_" for c in name).strip()
+    safe_name = "".join(c if c.isalnum() or c in " -_" else "_" for c in name).strip()
     filename = f"{safe_name or 'Resume'}.pdf".replace(" ", "_")
 
     return fastapi.responses.Response(

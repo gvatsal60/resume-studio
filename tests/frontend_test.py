@@ -4,13 +4,24 @@ from __future__ import annotations
 
 import pathlib
 
-from tests.constants_test import (AUTOPREVIEW_CHECKBOX, BOLD_BUTTON,
-                                  CLEAR_STORAGE_SCRIPT, DEFAULT_NAME,
-                                  EDITOR_SELECT, EMAIL_INPUT, NAME_INPUT,
-                                  SECTION_ADD_BUTTON, SECTION_ADD_SELECT,
-                                  SECTION_CARDS, SECTION_TITLES_SCRIPT,
-                                  SUMMARY_TEXTAREA, TAG_NAME_SCRIPT,
-                                  THEME_SELECT, TITLE_INPUT, TOAST_SELECTOR)
+from tests.constants_test import (
+    AUTOPREVIEW_CHECKBOX,
+    BOLD_BUTTON,
+    CLEAR_STORAGE_SCRIPT,
+    DEFAULT_NAME,
+    EDITOR_SELECT,
+    EMAIL_INPUT,
+    NAME_INPUT,
+    SECTION_ADD_BUTTON,
+    SECTION_ADD_SELECT,
+    SECTION_CARDS,
+    SECTION_TITLES_SCRIPT,
+    SUMMARY_TEXTAREA,
+    TAG_NAME_SCRIPT,
+    THEME_SELECT,
+    TITLE_INPUT,
+    TOAST_SELECTOR,
+)
 
 
 def _wait_preview(page):
@@ -109,8 +120,7 @@ def test_experience_highlights_is_wrapping_textarea(page, base_url):
     # Experience is the 3rd section in defaults (index 2).
     exp = page.locator(SECTION_CARDS).nth(2)
     exp.locator("button:has-text('Add highlight')").first.click()
-    ta = exp.locator(
-        "textarea[placeholder='Achievement or responsibility']").first
+    ta = exp.locator("textarea[placeholder='Achievement or responsibility']").first
     assert ta.evaluate(TAG_NAME_SCRIPT) == "TEXTAREA"
 
 
@@ -172,8 +182,7 @@ def test_bold_button_works_on_any_textarea(page, base_url):
     page.wait_for_selector(SECTION_CARDS)
     skills_details = page.locator("textarea[placeholder^='Python']").first
     skills_details.fill("Python Go Rust")
-    skills_details.evaluate(
-        "el => { el.setSelectionRange(7, 9); el.focus(); }")
+    skills_details.evaluate("el => { el.setSelectionRange(7, 9); el.focus(); }")
     page.locator(BOLD_BUTTON).click()
     assert skills_details.input_value() == "Python **Go** Rust"
 
@@ -193,8 +202,7 @@ def test_form_data_persists_after_refresh(page, base_url):
     page.evaluate(CLEAR_STORAGE_SCRIPT)
     page.wait_for_selector(EDITOR_SELECT)
     page.locator(NAME_INPUT).fill("Alice Smith")
-    page.locator("input[placeholder='Software Engineer']").fill(
-        "Senior Developer")
+    page.locator("input[placeholder='Software Engineer']").fill("Senior Developer")
     page.reload()
     _wait_preview(page)
     assert page.locator(NAME_INPUT).input_value() == "Alice Smith"
@@ -341,7 +349,7 @@ def test_autopreview_toggle_persists(page, base_url):
     saved = page.evaluate(
         "() => JSON.parse(localStorage.getItem('rendercv_state') || '{}')"
     )
-    assert saved.get("ui", {}).get("autopreview") == False
+    assert saved.get("ui", {}).get("autopreview") is False
     page.goto(base_url)
     _wait_preview(page)
     assert not page.locator(AUTOPREVIEW_CHECKBOX).is_checked()

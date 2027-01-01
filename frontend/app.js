@@ -1,4 +1,6 @@
 /* Résumé Studio — frontend logic (framework-free). */
+/* global AUTOPREVIEW_CHECKBOX, THEME_SELECT, EDITOR_SELECT, BOLD_BUTTON */
+/* global crypto */
 
 "use strict";
 
@@ -21,7 +23,7 @@ function el(tag, attrs = {}, ...children) {
     }
   }
   for (const c of children.flat()) {
-    if (c == null)
+    if (c === null || c === undefined)
       continue;
     node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
   }

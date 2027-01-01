@@ -6,8 +6,7 @@ import pathlib
 import shutil
 import tempfile
 
-from rendercv.cli.render_command.run_rendercv import \
-    build_rendercv_dictionary_and_model
+from rendercv.cli.render_command.run_rendercv import build_rendercv_dictionary_and_model
 from rendercv.exception import RenderCVUserValidationError
 from rendercv.renderer.pdf_png import generate_pdf
 from rendercv.renderer.typst import generate_typst
@@ -75,8 +74,7 @@ def render_cv(data: dict) -> bytes:
         settings = data.get("settings") or {}
 
         # Compose a single YAML document rooting each block under its key.
-        merged = {"cv": cv, "design": design,
-                  "locale": locale, "settings": settings}
+        merged = {"cv": cv, "design": design, "locale": locale, "settings": settings}
 
         # Direct all generated artifacts into the temp work directory.
         settings.setdefault("render_command", {})

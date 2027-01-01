@@ -1,0 +1,7 @@
+{
+  "esversion": 13,
+  "browser": true,
+  "undef": true,
+  "-W097": true,
+  "-W138": true
+}

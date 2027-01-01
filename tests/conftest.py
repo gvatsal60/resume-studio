@@ -25,7 +25,7 @@ def _wait_for_port_free(port: int, timeout: float = 5.0) -> None:
                 if r.status_code == 200:
                     time.sleep(0.2)
                     continue
-        except Exception:
+        except httpx.HTTPError:
             return
         time.sleep(0.2)
     raise RuntimeError(f"Port {port} is already in use by another process.")
@@ -59,7 +59,7 @@ def base_url():
             if httpx.get(f"{BASE_URL}/api/themes", timeout=2).status_code == 200:
                 ready = True
                 break
-        except Exception:
+        except httpx.HTTPError:
             time.sleep(0.5)
     if not ready:
         proc.terminate()
@@ -70,7 +70,7 @@ def base_url():
     proc.terminate()
     try:
         proc.wait(timeout=10)
-    except Exception:
+    except subprocess.TimeoutExpired:
         proc.kill()
 
 
