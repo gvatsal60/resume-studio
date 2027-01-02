@@ -1,4 +1,7 @@
 /* Résumé Studio — frontend logic (framework-free). */
+/* jshint esversion: 11, browser: true, undef: true */
+/* jshint -W097 */
+/* jshint -W138 */
 /* global AUTOPREVIEW_CHECKBOX, THEME_SELECT, EDITOR_SELECT, BOLD_BUTTON */
 /* global crypto */
 
@@ -11,20 +14,22 @@ const $ = (sel) => document.querySelector(sel);
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
-    if (k === "class")
+    if (k === "class") {
       node.className = v;
-    else if (k.startsWith("on")) {
+    } else if (k.startsWith("on")) {
       // Only function-valued event handlers are allowed; string inline
       // handlers (e.g. onload="...") are rejected to prevent script injection.
-      if (typeof v === "function")
+      if (typeof v === "function") {
         node.addEventListener(k.slice(2), v);
+      }
     } else if (v !== null && v !== undefined && v !== false) {
       node.setAttribute(k, v);
     }
   }
   for (const c of children.flat()) {
-    if (c === null || c === undefined)
+    if (c === null || c === undefined) {
       continue;
+    }
     node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
   }
   return node;
@@ -42,14 +47,15 @@ function textInput(placeholder, value, onInput, type = "text") {
   const input = el("input", {
     type,
     placeholder : placeholder || "",
-    value : value ?? "",
+    value : value !== null && value !== undefined ? value : "",
   });
   input.addEventListener("input", (e) => onInput(e.target.value));
   return input;
 }
 
 function textareaInput(placeholder, value, onInput) {
-  const ta = el("textarea", {placeholder : placeholder || ""}, value ?? "");
+  const ta = el("textarea", {placeholder : placeholder || ""},
+                value !== null && value !== undefined ? value : "");
   ta.addEventListener("input", (e) => onInput(e.target.value));
   return ta;
 }
@@ -171,8 +177,9 @@ function setActiveField(el) { activeField = el; }
 
 function formatActiveField(before, after) {
   const el = activeField;
-  if (!el || (el.tagName !== "TEXTAREA" && el.tagName !== "INPUT"))
+  if (!el || (el.tagName !== "TEXTAREA" && el.tagName !== "INPUT")) {
     return;
+  }
   const start = el.selectionStart;
   const end = el.selectionEnd;
   const text = el.value;
@@ -253,10 +260,12 @@ function entriesToData(type, entries) {
   const clean = (obj) => {
     const o = {};
     for (const [k, v] of Object.entries(obj)) {
-      if (v === "" || v === null || v === undefined)
+      if (v === "" || v === null || v === undefined) {
         continue;
-      if (Array.isArray(v) && v.length === 0)
+      }
+      if (Array.isArray(v) && v.length === 0) {
         continue;
+      }
       o[k] = v;
     }
     return o;
@@ -272,8 +281,9 @@ function entriesToData(type, entries) {
 
 let previewTimer = null;
 function schedulePreview() {
-  if (!$(AUTOPREVIEW_CHECKBOX).checked)
+  if (!$(AUTOPREVIEW_CHECKBOX).checked) {
     return;
+  }
   clearTimeout(previewTimer);
   previewTimer = setTimeout(updatePreview, 700);
 }
@@ -283,8 +293,9 @@ async function updatePreview() {
   overlay.classList.remove("hidden");
   try {
     const blob = await renderPdf("/api/preview", buildPayload());
-    if (previewUrl)
+    if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
+    }
     previewUrl = URL.createObjectURL(blob);
     $("#preview").src = previewUrl;
     overlay.classList.add("hidden");
@@ -324,9 +335,10 @@ function filenameFromState() { return sanitizeFilename(state.cv.name); }
 function parseErrors(err) {
   try {
     const arr = JSON.parse(err.message);
-    if (Array.isArray(arr))
+    if (Array.isArray(arr)) {
       return arr.join("\n");
-  } catch {
+    }
+  } catch (_err) {
   }
   return err.message;
 }
@@ -495,8 +507,9 @@ function renderSection(section, idx) {
                             "Remove"))));
 
   if (section.type === "summary") {
-    if (!section.entries.length)
+    if (!section.entries.length) {
       section.entries.push(newEntry("summary"));
+    }
     const summaryArea = textareaInput(
         "Write a short professional summary…", section.entries[0].text, (v) => {
           section.entries[0].text = v;
@@ -541,8 +554,9 @@ function renderEntry(type, entry, rerender) {
                           const sec = currentSectionOf(entry);
                           if (sec) {
                             const i = sec.entries.indexOf(entry);
-                            if (i >= 0)
+                            if (i >= 0) {
                               sec.entries.splice(i, 1);
+                            }
                           }
                           rerender();
                         }
@@ -759,8 +773,9 @@ function currentSectionOf(entry) {
 }
 
 function moveSection(from, to) {
-  if (to < 0 || to >= state.cv.sections.length)
+  if (to < 0 || to >= state.cv.sections.length) {
     return;
+  }
   const arr = state.cv.sections;
   [arr[from], arr[to]] = [ arr[to], arr[from] ];
   renderAll();
@@ -771,39 +786,50 @@ function moveSection(from, to) {
 /* ----------------------------------------------------------- load defaults */
 
 function inferType(entries) {
-  if (!entries || entries.length === 0)
+  if (!entries || entries.length === 0) {
     return "experience";
+  }
   const first = entries[0];
-  if (typeof first === "string")
+  if (typeof first === "string") {
     return "summary";
-  if ("company" in first && "position" in first)
+  }
+  if ("company" in first && "position" in first) {
     return "experience";
-  if ("institution" in first)
+  }
+  if ("institution" in first) {
     return "education";
-  if ("label" in first && "details" in first)
+  }
+  if ("label" in first && "details" in first) {
     return "skills";
-  if ("bullet" in first)
+  }
+  if ("bullet" in first) {
     return "certifications";
-  if ("name" in first)
+  }
+  if ("name" in first) {
     return "projects";
+  }
   return "experience";
 }
 
 function convertEntries(type, entries) {
   if (type === "summary") {
     const first = entries[0];
-    return [ {text : typeof first === "string" ? first : (first?.text || "")} ];
+    return [
+      {text : typeof first === "string" ? first : ((first && first.text) || "")}
+    ];
   }
   return entries.map((e) => {
     const o = {};
     for (const [k, v] of Object.entries(e)) {
-      if (k === "highlights")
+      if (k === "highlights") {
         o.highlights = Array.isArray(v) ? [...v ] : [];
-      else
+      } else {
         o[k] = v;
+      }
     }
-    if (!o.highlights)
+    if (!o.highlights) {
       o.highlights = [];
+    }
     return o;
   });
 }
@@ -817,16 +843,18 @@ function applyDefaults(data) {
   state.cv.phone = cv.phone || "";
   state.cv.website = cv.website || "";
   state.cv.photo = cv.photo || "";
-  state.cv.social_networks = (cv.social_networks || []).map((n) => ({...n}));
-  state.cv.sections =
-      Object.entries(cv.sections || {}).map(([ title, entries ]) => {
-        const type = inferType(entries);
-        return {
-          title : toTitleCase(title),
-          type,
-          entries : convertEntries(type, entries)
-        };
-      });
+  state.cv.social_networks =
+      (cv.social_networks || []).map((n) => Object.assign({}, n));
+  state.cv.sections = Object.entries(cv.sections || {}).map((pair) => {
+    const title = pair[0];
+    const entries = pair[1];
+    const type = inferType(entries);
+    return {
+      title : toTitleCase(title),
+      type,
+      entries : convertEntries(type, entries)
+    };
+  });
 
   const design = data.design || {};
   state.design.theme = design.theme || "engineeringresumes";
@@ -850,39 +878,47 @@ function saveState() {
       settings : state.settings,
       ui : state.ui,
     }));
-  } catch {
+  } catch (_err) {
   }
 }
 
 function loadState() {
   try {
     const raw = localStorage.getItem("rendercv_state");
-    if (!raw)
+    if (!raw) {
       return null;
+    }
     return JSON.parse(raw);
-  } catch {
+  } catch (_err) {
     return null;
   }
 }
 
 function mergeState(saved) {
-  if (!saved)
+  if (!saved) {
     return;
-  if (saved.cv) {
-    state.cv = {...state.cv, ...saved.cv};
-    if (saved.cv.social_networks)
-      state.cv.social_networks = saved.cv.social_networks;
-    if (saved.cv.sections)
-      state.cv.sections = saved.cv.sections;
   }
-  if (saved.design)
-    state.design = {...state.design, ...saved.design};
-  if (saved.locale)
-    state.locale = {...state.locale, ...saved.locale};
-  if (saved.settings)
-    state.settings = {...state.settings, ...saved.settings};
-  if (saved.ui)
-    state.ui = {...state.ui, ...saved.ui};
+  if (saved.cv) {
+    state.cv = Object.assign({}, state.cv, saved.cv);
+    if (saved.cv.social_networks) {
+      state.cv.social_networks = saved.cv.social_networks;
+    }
+    if (saved.cv.sections) {
+      state.cv.sections = saved.cv.sections;
+    }
+  }
+  if (saved.design) {
+    state.design = Object.assign({}, state.design, saved.design);
+  }
+  if (saved.locale) {
+    state.locale = Object.assign({}, state.locale, saved.locale);
+  }
+  if (saved.settings) {
+    state.settings = Object.assign({}, state.settings, saved.settings);
+  }
+  if (saved.ui) {
+    state.ui = Object.assign({}, state.ui, saved.ui);
+  }
 }
 
 /* ----------------------------------------------------------- bootstrap */
@@ -945,8 +981,9 @@ async function init() {
           saveState();
         });
     $(EDITOR_SELECT).addEventListener("focusin", (e) => {
-      if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT")
+      if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") {
         setActiveField(e.target);
+      }
     });
 
     renderAll();
@@ -957,10 +994,12 @@ async function init() {
 }
 
 function toHex(color) {
-  if (!color)
+  if (!color) {
     return "#4f46e5";
-  if (color.startsWith("#"))
+  }
+  if (color.startsWith("#")) {
     return color;
+  }
   const m = color.match(/(\d+),\s*(\d+),\s*(\d+)/);
   if (m) {
     const h = (n) => Number.parseInt(n, 10).toString(16).padStart(2, "0");

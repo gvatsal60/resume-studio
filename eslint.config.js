@@ -1,4 +1,4 @@
-/* jshint node: true */
+/* jshint esversion: 11, node: true */
 "use strict";
 
 module.exports = [
