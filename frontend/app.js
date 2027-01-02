@@ -81,6 +81,91 @@ function addSmallBtn(text, onClick) {
             text);
 }
 
+/* ------------------------------------------------------ design controls */
+
+/* Values accepted by RenderCV's design schema (rendercv 2.8). */
+const PAGE_SIZES = {
+  "a4" : "A4",
+  "a5" : "A5",
+  "us-letter" : "US Letter",
+  "us-executive" : "US Executive",
+};
+const BODY_ALIGNMENTS = {
+  "justified" : "Justified",
+  "justified-with-no-hyphenation" : "Justified (no hyphenation)",
+  "left" : "Left",
+};
+const FONT_FAMILIES = [
+  "DejaVu Sans Mono", "EB Garamond", "Fontin", "Gentium Book Plus", "Lato",
+  "Libertinus Serif", "Mukta", "New Computer Modern", "Noto Sans", "Open Sans",
+  "Open Sauce Sans", "Poppins", "Raleway", "Roboto", "Source Sans 3", "Ubuntu",
+  "XCharter"
+];
+const DIMENSION_RE = /^-?\d+(\.\d+)?(cm|in|pt|mm|em)$/;
+const MARGIN_SIDES = [ "top", "bottom", "left", "right" ];
+
+/* A Typst length such as "0.7in"; anything else means "use the theme default".
+ */
+function validDimension(value) {
+  const v = typeof value === "string" ? value.trim() : "";
+  return DIMENSION_RE.test(v) ? v : undefined;
+}
+
+function designChanged() {
+  schedulePreview();
+  saveState();
+}
+
+function designSelect(id, options, value, onChange) {
+  const sel = el("select", {id});
+  for (const [val, text] of Object.entries(options)) {
+    sel.appendChild(el("option", {value : val}, text));
+  }
+  sel.value = value;
+  sel.addEventListener("change", (e) => {
+    onChange(e.target.value);
+    designChanged();
+  });
+  return sel;
+}
+
+/* Free-text length input. Invalid values are flagged and not applied, so
+ * partially typed input never reaches the render API. Empty means "theme
+ * default". */
+function designInput(id, value, placeholder, onChange) {
+  const inp = el("input", {
+    id,
+    type : "text",
+    value : value || "",
+    placeholder : placeholder || "",
+    spellcheck : "false",
+    title : "A number followed by cm, in, pt, mm or em. Leave empty for the " +
+                "theme default.",
+  });
+  inp.addEventListener("input", (e) => {
+    const v = e.target.value.trim();
+    const ok = v === "" || validDimension(v) !== undefined;
+    inp.classList.toggle("invalid", !ok);
+    inp.setAttribute("aria-invalid", ok ? "false" : "true");
+    if (!ok) {
+      return;
+    }
+    onChange(v);
+    designChanged();
+  });
+  return inp;
+}
+
+function designCheckbox(id, text, checked, onChange) {
+  const cb = el("input", {id, type : "checkbox"});
+  cb.checked = !!checked;
+  cb.addEventListener("change", (e) => {
+    onChange(e.target.checked);
+    designChanged();
+  });
+  return el("label", {"class" : "design-toggle"}, cb, el("span", {}, text));
+}
+
 /* ----------------------------------------------------------- section types */
 
 const SECTION_TYPES = {
@@ -165,7 +250,15 @@ const state = {
     theme : "engineeringresumes",
     pageSize : "a4",
     showFooter : false,
-    accent : "#4f46e5"
+    showTopNote : false,
+    accent : "#4f46e5",
+    alignment : "justified",
+    lineSpacing : "",
+    fontFamily : "",
+    margins : {top : "", bottom : "", left : "", right : ""},
+    underlineLinks : true,
+    showExternalLinkIcon : false,
+    header : null,
   },
   locale : {},
   settings : {},
@@ -242,15 +335,29 @@ function buildPayload() {
     design : {
       theme : state.design.theme,
       page : {
-        size : "a4",
+        size : state.design.pageSize,
+        top_margin : validDimension(state.design.margins.top),
+        bottom_margin : validDimension(state.design.margins.bottom),
+        left_margin : validDimension(state.design.margins.left),
+        right_margin : validDimension(state.design.margins.right),
         show_footer : state.design.showFooter,
-        show_top_note : false,
+        show_top_note : state.design.showTopNote,
       },
       colors : {
         section_titles : state.design.accent,
         links : state.design.accent,
         connections : state.design.accent,
       },
+      typography : {
+        alignment : state.design.alignment,
+        line_spacing : validDimension(state.design.lineSpacing),
+        font_family : state.design.fontFamily || undefined,
+      },
+      links : {
+        underline : state.design.underlineLinks,
+        show_external_link_icon : state.design.showExternalLinkIcon,
+      },
+      header : state.design.header || undefined,
     },
     locale : state.locale,
     settings : state.settings,
@@ -366,9 +473,60 @@ function showToast(msg, isError = false) {
 
 /* ----------------------------------------------------------- form rendering */
 
+function renderDesignPanel() {
+  const d = state.design;
+  const card = el("div", {"class" : "card design-panel"});
+  card.appendChild(el("div", {"class" : "card-head"},
+                      el("div", {"class" : "card-title"},
+                         el("span", {"class" : "dot"}), "Design")));
+
+  const fonts = {"" : "Theme default"};
+  for (const f of FONT_FAMILIES) {
+    fonts[f] = f;
+  }
+
+  card.appendChild(el(
+      "div", {"class" : "grid-2"},
+      fieldBlock("Page size", designSelect("page-size", PAGE_SIZES, d.pageSize,
+                                           (v) => { d.pageSize = v; })),
+      fieldBlock("Alignment",
+                 designSelect("alignment", BODY_ALIGNMENTS, d.alignment,
+                              (v) => { d.alignment = v; }))));
+  card.appendChild(el(
+      "div", {"class" : "grid-2"},
+      fieldBlock("Line spacing",
+                 designInput("line-spacing", d.lineSpacing, "Theme default",
+                             (v) => { d.lineSpacing = v; })),
+      fieldBlock("Font family", designSelect("font-family", fonts, d.fontFamily,
+                                             (v) => { d.fontFamily = v; }))));
+
+  const margins = el("div", {"class" : "grid-4"});
+  for (const side of MARGIN_SIDES) {
+    margins.appendChild(fieldBlock(
+        `Margin ${side}`,
+        designInput(`margin-${side}`, d.margins[side], "Theme default",
+                    (v) => { d.margins[side] = v; })));
+  }
+  card.appendChild(margins);
+
+  card.appendChild(
+      el("div", {"class" : "design-toggles"},
+         designCheckbox("show-footer", "Show footer", d.showFooter,
+                        (v) => { d.showFooter = v; }),
+         designCheckbox("show-top-note", "Show top note", d.showTopNote,
+                        (v) => { d.showTopNote = v; }),
+         designCheckbox("underline-links", "Underline links", d.underlineLinks,
+                        (v) => { d.underlineLinks = v; }),
+         designCheckbox("show-external-link-icon", "Link icons",
+                        d.showExternalLinkIcon,
+                        (v) => { d.showExternalLinkIcon = v; })));
+  return card;
+}
+
 function renderAll() {
   const editor = $(EDITOR_SELECT);
   editor.replaceChildren();
+  editor.appendChild(renderDesignPanel());
   editor.appendChild(renderBasics());
   editor.appendChild(renderSocial());
   state.cv.sections.forEach(
@@ -863,8 +1021,26 @@ function applyDefaults(data) {
 
   const design = data.design || {};
   state.design.theme = design.theme || "engineeringresumes";
-  state.design.pageSize = "a4";
-  state.design.showFooter = !!(design.page && design.page.show_footer);
+  const page = design.page || {};
+  const typography = design.typography || {};
+  const links = design.links || {};
+  const fontFamily = typography.font_family;
+  state.design.pageSize = page.size || "a4";
+  state.design.showFooter = !!page.show_footer;
+  state.design.showTopNote = !!page.show_top_note;
+  state.design.margins = {
+    top : page.top_margin || "",
+    bottom : page.bottom_margin || "",
+    left : page.left_margin || "",
+    right : page.right_margin || "",
+  };
+  state.design.alignment = typography.alignment || "justified";
+  state.design.lineSpacing = typography.line_spacing || "";
+  state.design.fontFamily = fontFamilyName(fontFamily);
+  state.design.underlineLinks = links.underline !== false;
+  state.design.showExternalLinkIcon = !!links.show_external_link_icon;
+  state.design.header = design.header || null;
+  sanitizeDesign(state.design);
   const accent =
       (design.colors && (design.colors.section_titles || design.colors.name)) ||
       "#4f46e5";
@@ -918,6 +1094,38 @@ function copyObject(...sources) {
   return out;
 }
 
+/* RenderCV accepts one font name or a per-role map; the panel edits the body
+ * font. */
+function fontFamilyName(fontFamily) {
+  if (typeof fontFamily === "string") {
+    return fontFamily;
+  }
+  return fontFamily ? fontFamily.body || "" : "";
+}
+
+function oneOf(value, allowed, fallback) {
+  return allowed.includes(value) ? value : fallback;
+}
+
+function stringOr(value, fallback) {
+  return typeof value === "string" ? value : fallback;
+}
+
+/* Drop saved design values RenderCV would reject (e.g. from older versions). */
+function sanitizeDesign(d) {
+  d.pageSize = oneOf(d.pageSize, Object.keys(PAGE_SIZES), "a4");
+  d.alignment = oneOf(d.alignment, Object.keys(BODY_ALIGNMENTS), "justified");
+  d.fontFamily = oneOf(d.fontFamily, [ "" ].concat(FONT_FAMILIES), "");
+  d.lineSpacing = stringOr(d.lineSpacing, "");
+  for (const side of MARGIN_SIDES) {
+    d.margins[side] = stringOr(d.margins[side], "");
+  }
+  d.showFooter = !!d.showFooter;
+  d.showTopNote = !!d.showTopNote;
+  d.underlineLinks = d.underlineLinks !== false;
+  d.showExternalLinkIcon = !!d.showExternalLinkIcon;
+}
+
 function mergeState(saved) {
   if (!saved) {
     return;
@@ -932,7 +1140,13 @@ function mergeState(saved) {
     }
   }
   if (saved.design) {
+    const savedMargins = saved.design.margins;
+    const margins = copyObject(
+        state.design.margins,
+        savedMargins && typeof savedMargins === "object" ? savedMargins : null);
     state.design = copyObject(state.design, saved.design);
+    state.design.margins = margins;
+    sanitizeDesign(state.design);
   }
   if (saved.locale) {
     state.locale = copyObject(state.locale, saved.locale);

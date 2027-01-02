@@ -9,6 +9,14 @@ from tests.constants_test import (
     BOLD_BUTTON,
     CLEAR_STORAGE_SCRIPT,
     DEFAULT_NAME,
+    DESIGN_ALIGNMENT,
+    DESIGN_FONT_FAMILY,
+    DESIGN_LINE_SPACING,
+    DESIGN_MARGIN_LEFT,
+    DESIGN_MARGIN_TOP,
+    DESIGN_PAGE_SIZE,
+    DESIGN_PANEL,
+    DESIGN_SHOW_FOOTER,
     EDITOR_SELECT,
     EMAIL_INPUT,
     NAME_INPUT,
@@ -602,3 +610,125 @@ def test_long_text_persists_after_refresh(page, base_url):
     page.reload()
     _wait_preview(page)
     assert page.locator(SUMMARY_TEXTAREA).first.input_value() == long_text
+
+
+# ------------------------------------------------------------ design panel
+
+
+def _fresh(page, base_url):
+    page.goto(base_url)
+    page.evaluate(CLEAR_STORAGE_SCRIPT)
+    page.reload()
+    page.wait_for_selector(DESIGN_PAGE_SIZE)
+    _wait_preview(page)
+
+
+def _next_preview_design(page, action):
+    with page.expect_response(lambda r: "/api/preview" in r.url) as info:
+        action()
+    response = info.value
+    assert response.status == 200, response.text()
+    return response.request.post_data_json["design"]
+
+
+def test_design_panel_seeded_from_defaults(page, base_url):
+    _fresh(page, base_url)
+    assert page.locator(DESIGN_PANEL).count() == 1
+    assert page.locator(DESIGN_PAGE_SIZE).input_value() == "us-letter"
+    assert page.locator(DESIGN_ALIGNMENT).input_value() == "justified"
+    assert page.locator(DESIGN_FONT_FAMILY).input_value() == "XCharter"
+    assert page.locator(DESIGN_LINE_SPACING).input_value() == "0.5em"
+    assert page.locator(DESIGN_MARGIN_TOP).input_value() == "0.7in"
+
+
+def test_design_alignment_offers_only_valid_values(page, base_url):
+    _fresh(page, base_url)
+    values = page.eval_on_selector_all(
+        f"{DESIGN_ALIGNMENT} option", "os => os.map(o => o.value)"
+    )
+    assert sorted(values) == ["justified", "justified-with-no-hyphenation", "left"]
+
+
+def test_design_changes_reach_render_payload(page, base_url):
+    _fresh(page, base_url)
+    design = _next_preview_design(
+        page, lambda: page.select_option(DESIGN_PAGE_SIZE, "a4")
+    )
+    assert design["page"]["size"] == "a4"
+    design = _next_preview_design(
+        page, lambda: page.select_option(DESIGN_FONT_FAMILY, "Roboto")
+    )
+    assert design["typography"]["font_family"] == "Roboto"
+    design = _next_preview_design(page, lambda: page.check(DESIGN_SHOW_FOOTER))
+    assert design["page"]["show_footer"] is True
+
+
+def test_design_theme_default_font_is_omitted(page, base_url):
+    _fresh(page, base_url)
+    design = _next_preview_design(
+        page, lambda: page.select_option(DESIGN_FONT_FAMILY, "")
+    )
+    assert "font_family" not in design["typography"]
+
+
+def test_design_invalid_length_is_flagged_and_not_sent(page, base_url):
+    _fresh(page, base_url)
+    sent = []
+    page.on("request", lambda r: "/api/preview" in r.url and sent.append(r))
+    page.locator(DESIGN_MARGIN_TOP).fill("abc")
+    page.wait_for_timeout(1500)
+    assert sent == []
+    assert page.get_attribute(DESIGN_MARGIN_TOP, "aria-invalid") == "true"
+    assert page.locator(TOAST_SELECTOR + ".error").count() == 0
+    design = _next_preview_design(
+        page, lambda: page.locator(DESIGN_MARGIN_TOP).fill("2cm")
+    )
+    assert design["page"]["top_margin"] == "2cm"
+    assert page.get_attribute(DESIGN_MARGIN_TOP, "aria-invalid") == "false"
+
+
+def test_design_empty_length_uses_theme_default(page, base_url):
+    _fresh(page, base_url)
+    design = _next_preview_design(
+        page, lambda: page.locator(DESIGN_MARGIN_LEFT).fill("")
+    )
+    assert "left_margin" not in design["page"]
+
+
+def test_design_persists_after_refresh(page, base_url):
+    _fresh(page, base_url)
+    _next_preview_design(page, lambda: page.select_option(DESIGN_PAGE_SIZE, "a5"))
+    _next_preview_design(page, lambda: page.locator(DESIGN_MARGIN_TOP).fill("1cm"))
+    page.reload()
+    page.wait_for_selector(DESIGN_PAGE_SIZE)
+    assert page.locator(DESIGN_PAGE_SIZE).input_value() == "a5"
+    assert page.locator(DESIGN_MARGIN_TOP).input_value() == "1cm"
+
+
+def test_design_saved_state_is_merged_and_sanitized(page, base_url):
+    """Partial margins keep the other sides; values RenderCV rejects are reset."""
+    page.goto(base_url)
+    page.evaluate(
+        """() => localStorage.setItem('rendercv_state', JSON.stringify({design: {
+          pageSize: 'tabloid', alignment: 'right', fontFamily: 'Comic Sans',
+          margins: {top: '1in'}}}))"""
+    )
+    with page.expect_response(lambda r: "/api/preview" in r.url) as info:
+        page.reload()
+    assert info.value.status == 200
+    design = info.value.request.post_data_json["design"]
+    assert design["page"]["size"] == "a4"
+    assert design["page"]["top_margin"] == "1in"
+    assert design["page"]["bottom_margin"] == "0.7in"
+    assert design["typography"]["alignment"] == "justified"
+    assert "font_family" not in design["typography"]
+
+
+def test_design_margins_reflow_on_narrow_screens(page, base_url):
+    _fresh(page, base_url)
+    page.set_viewport_size({"width": 800, "height": 900})
+    columns = page.evaluate(
+        "() => getComputedStyle(document.querySelector('.grid-4'))"
+        ".gridTemplateColumns.split(' ').length"
+    )
+    assert columns == 2
