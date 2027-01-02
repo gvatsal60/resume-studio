@@ -311,6 +311,62 @@ async function renderPdf(url, payload) {
   return r.blob();
 }
 
+/* Sections are sent as an object keyed by title, so titles must be non-empty
+ * and unique (ignoring case and surrounding spaces) or sections get lost. */
+function sectionTitleKey(title) {
+  return String(title || "").trim().toLowerCase();
+}
+
+function invalidSectionIndexes() {
+  const byKey = new Map();
+  state.cv.sections.forEach((s, i) => {
+    const key = sectionTitleKey(s.title);
+    byKey.set(key, (byKey.get(key) || []).concat(i));
+  });
+  const bad = new Set();
+  for (const [key, idxs] of byKey) {
+    if (key === "" || idxs.length > 1) {
+      idxs.forEach((i) => bad.add(i));
+    }
+  }
+  return bad;
+}
+
+function sectionTitleErrors() {
+  const errors = [];
+  const seen = new Set();
+  state.cv.sections.forEach((s, i) => {
+    const key = sectionTitleKey(s.title);
+    if (key === "") {
+      errors.push(`Section ${i + 1} needs a title.`);
+    } else if (seen.has(key)) {
+      errors.push(`Section title "${s.title.trim()}" is used more than once.`);
+    }
+    seen.add(key);
+  });
+  return [...new Set(errors) ];
+}
+
+function markSectionTitles() {
+  const bad = invalidSectionIndexes();
+  document.querySelectorAll(".section-title-input").forEach((input) => {
+    const invalid = bad.has(Number(input.dataset.sectionIndex));
+    input.classList.toggle("invalid", invalid);
+    input.setAttribute("aria-invalid", invalid ? "true" : "false");
+  });
+}
+
+/* Returns true when the resume can be sent; otherwise explains why not. */
+function checkBeforeRender() {
+  const errors = sectionTitleErrors();
+  markSectionTitles();
+  if (errors.length) {
+    showToast(errors.join("\n"), true);
+    return false;
+  }
+  return true;
+}
+
 function buildPayload() {
   const cv = state.cv;
   const sections = {};
@@ -398,6 +454,9 @@ function schedulePreview() {
 }
 
 async function updatePreview() {
+  if (!checkBeforeRender()) {
+    return;
+  }
   const overlay = $("#preview-empty");
   overlay.classList.remove("hidden");
   try {
@@ -415,6 +474,9 @@ async function updatePreview() {
 }
 
 async function downloadPdf() {
+  if (!checkBeforeRender()) {
+    return;
+  }
   try {
     const blob = await renderPdf("/api/render", buildPayload());
     const url = URL.createObjectURL(blob);
@@ -532,6 +594,7 @@ function renderAll() {
   state.cv.sections.forEach(
       (section, idx) => { editor.appendChild(renderSection(section, idx)); });
   editor.appendChild(renderAddSection());
+  markSectionTitles();
 }
 
 function renderBasics() {
@@ -622,19 +685,12 @@ function renderSection(section, idx) {
   const card = el("div", {"class" : "card"});
   const titleInput = textInput("Section title", section.title, (v) => {
     section.title = v;
+    markSectionTitles();
     schedulePreview();
     saveState();
   });
-  titleInput.style.fontWeight = "700";
-  titleInput.style.fontSize = "15px";
-  titleInput.style.border = "none";
-  titleInput.style.padding = "0";
-  titleInput.style.background = "transparent";
-  titleInput.style.boxShadow = "none";
-  titleInput.addEventListener(
-      "focus",
-      () => (titleInput.style.border = "1px solid var(--line-strong)"));
-  titleInput.addEventListener("blur", () => (titleInput.style.border = "none"));
+  titleInput.classList.add("section-title-input");
+  titleInput.dataset.sectionIndex = String(idx);
 
   card.appendChild(el("div", {"class" : "card-head"},
                       el("div", {"class" : "card-title"},
@@ -904,6 +960,16 @@ function renderHighlights(entry, type) {
   return wrap;
 }
 
+/* "Projects" -> "Projects 2" -> "Projects 3" when the title is already used. */
+function uniqueSectionTitle(base) {
+  const used = new Set(state.cv.sections.map((s) => sectionTitleKey(s.title)));
+  let title = base;
+  for (let n = 2; used.has(sectionTitleKey(title)); n += 1) {
+    title = `${base} ${n}`;
+  }
+  return title;
+}
+
 function renderAddSection() {
   const wrap = el("div", {"class" : "section-add"});
   const select = el("select");
@@ -917,7 +983,7 @@ function renderAddSection() {
     onclick : () => {
       const type = select.value;
       state.cv.sections.push({
-        title : SECTION_TYPES[type].title,
+        title : uniqueSectionTitle(SECTION_TYPES[type].title),
         type,
         entries : [ newEntry(type) ],
       });
