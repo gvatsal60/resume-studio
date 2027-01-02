@@ -34,6 +34,7 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+/* exported uid */
 const uid = () => {
   const a = new Uint8Array(7);
   /* jshint ignore:start */
@@ -530,7 +531,7 @@ function renderSection(section, idx) {
     return card;
   }
 
-  section.entries.forEach((entry, eIdx) => {
+  section.entries.forEach((entry) => {
     card.appendChild(renderEntry(section.type, entry, () => {
       renderAll();
       saveState();
@@ -883,6 +884,7 @@ function saveState() {
       ui : state.ui,
     }));
   } catch (_err) {
+    // Storage full or unavailable (e.g. private mode): keep working unsaved.
   }
 }
 
