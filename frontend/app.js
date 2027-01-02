@@ -1,5 +1,5 @@
 /* Résumé Studio — frontend logic (framework-free). */
-/* jshint esversion: 11, browser: true, undef: true */
+/* jshint esversion: 11, browser: true, devel: true, undef: true */
 /* jshint -W097 */
 /* jshint -W138 */
 /* global AUTOPREVIEW_CHECKBOX, THEME_SELECT, EDITOR_SELECT, BOLD_BUTTON */
@@ -42,9 +42,7 @@ const uid = () => {
   return Array.from(a, b => b.toString(36)).join('');
 };
 
-/**
- * @param {string} text
- */
+// eslint-disable-next-line -- Flow type annotations do not apply here.
 function label(text) { return el("label", {"class" : "lbl"}, text); }
 
 function textInput(placeholder, value, onInput, type = "text") {
@@ -58,6 +56,7 @@ function textInput(placeholder, value, onInput, type = "text") {
 }
 
 function textareaInput(placeholder, value, onInput) {
+  // eslint-disable-next-line -- ES2015+ is the project baseline.
   const ta = el("textarea", {placeholder : placeholder || ""},
                 value !== null && value !== undefined ? value : "");
   ta.addEventListener("input", (e) => onInput(e.target.value));
@@ -65,12 +64,12 @@ function textareaInput(placeholder, value, onInput) {
 }
 
 function fieldBlock(text, inputEl) {
-  return el("div", {class : "field-block"}, label(text), inputEl);
+  return el("div", {"class" : "field-block"}, label(text), inputEl);
 }
 
 function iconBtn(symbol, onClick) {
   return el("button", {
-    class : "icon-btn",
+    "class" : "icon-btn",
     type : "button",
     title : "Remove",
     onclick : onClick,
@@ -79,7 +78,7 @@ function iconBtn(symbol, onClick) {
 }
 
 function addSmallBtn(text, onClick) {
-  return el("button", {class : "add-btn", type : "button", onclick : onClick},
+  return el("button", {"class" : "add-btn", type : "button", onclick : onClick},
             text);
 }
 
@@ -380,11 +379,11 @@ function renderAll() {
 
 function renderBasics() {
   const cv = state.cv;
-  const card = el("div", {class : "card"});
-  card.appendChild(el("div", {class : "card-head"},
-                      el("div", {class : "card-title"},
-                         el("span", {class : "dot"}), "Basics")));
-  card.appendChild(el("div", {class : "grid-2"},
+  const card = el("div", {"class" : "card"});
+  card.appendChild(el("div", {"class" : "card-head"},
+                      el("div", {"class" : "card-title"},
+                         el("span", {"class" : "dot"}), "Basics")));
+  card.appendChild(el("div", {"class" : "grid-2"},
                       fieldBlock("Full name", textInput("Jane Doe", cv.name,
                                                         (v) => {
                                                           cv.name = v;
@@ -398,7 +397,7 @@ function renderBasics() {
                                                          saveState();
                                                        }))));
   card.appendChild(
-      el("div", {class : "grid-2"},
+      el("div", {"class" : "grid-2"},
          fieldBlock("Location", textInput("City, Country", cv.location,
                                           (v) => {
                                             cv.location = v;
@@ -410,7 +409,7 @@ function renderBasics() {
                       schedulePreview();
                       saveState();
                     }, "email"))));
-  card.appendChild(el("div", {class : "grid-2"},
+  card.appendChild(el("div", {"class" : "grid-2"},
                       fieldBlock("Phone", textInput("+1 555 123 4567", cv.phone,
                                                     (v) => {
                                                       cv.phone = v;
@@ -428,13 +427,13 @@ function renderBasics() {
 }
 
 function renderSocial() {
-  const card = el("div", {class : "card"});
-  card.appendChild(el("div", {class : "card-head"},
-                      el("div", {class : "card-title"},
-                         el("span", {class : "dot"}), "Social networks")));
+  const card = el("div", {"class" : "card"});
+  card.appendChild(el("div", {"class" : "card-head"},
+                      el("div", {"class" : "card-title"},
+                         el("span", {"class" : "dot"}), "Social networks")));
   const list = el("div");
   state.cv.social_networks.forEach((net, i) => {
-    const row = el("div", {class : "grid-2", style : "margin-bottom:8px"},
+    const row = el("div", {"class" : "grid-2", style : "margin-bottom:8px"},
                    textInput("LinkedIn", net.network,
                              (v) => {
                                net.network = v;
@@ -463,7 +462,7 @@ function renderSocial() {
 }
 
 function renderSection(section, idx) {
-  const card = el("div", {class : "card"});
+  const card = el("div", {"class" : "card"});
   const titleInput = textInput("Section title", section.title, (v) => {
     section.title = v;
     schedulePreview();
@@ -480,12 +479,12 @@ function renderSection(section, idx) {
       () => (titleInput.style.border = "1px solid var(--line-strong)"));
   titleInput.addEventListener("blur", () => (titleInput.style.border = "none"));
 
-  card.appendChild(el("div", {class : "card-head"},
-                      el("div", {class : "card-title"},
-                         el("span", {class : "dot"}), titleInput),
-                      el("div", {class : "card-controls"},
+  card.appendChild(el("div", {"class" : "card-head"},
+                      el("div", {"class" : "card-title"},
+                         el("span", {"class" : "dot"}), titleInput),
+                      el("div", {"class" : "card-controls"},
                          el("button", {
-                           class : "card-move",
+                           "class" : "card-move",
                            type : "button",
                            title : "Move up",
                            disabled : idx === 0,
@@ -493,7 +492,7 @@ function renderSection(section, idx) {
                          },
                             "↑"),
                          el("button", {
-                           class : "card-move",
+                           "class" : "card-move",
                            type : "button",
                            title : "Move down",
                            disabled : idx === state.cv.sections.length - 1,
@@ -501,7 +500,7 @@ function renderSection(section, idx) {
                          },
                             "↓"),
                          el("button", {
-                           class : "card-remove",
+                           "class" : "card-remove",
                            type : "button",
                            onclick : () => {
                              state.cv.sections.splice(idx, 1);
@@ -549,11 +548,11 @@ function renderSection(section, idx) {
 }
 
 function renderEntry(type, entry, rerender) {
-  const node = el("div", {class : "entry"});
-  node.appendChild(el("div", {class : "entry-head"},
+  const node = el("div", {"class" : "entry"});
+  node.appendChild(el("div", {"class" : "entry-head"},
                       el("span", {}, SECTION_TYPES[type].label + " entry"),
                       el("button", {
-                        class : "entry-remove",
+                        "class" : "entry-remove",
                         type : "button",
                         onclick : () => {
                           const sec = currentSectionOf(entry);
@@ -578,7 +577,7 @@ function renderEntry(type, entry, rerender) {
                    })));
   } else if (type === "experience") {
     node.appendChild(
-        el("div", {class : "grid-2"},
+        el("div", {"class" : "grid-2"},
            fieldBlock("Company", textInput("Acme Inc.", entry.company,
                                            (v) => {
                                              entry.company = v;
@@ -678,7 +677,7 @@ function renderEntry(type, entry, rerender) {
         })));
   } else if (type === "custom") {
     node.appendChild(
-        el("div", {class : "grid-2"},
+        el("div", {"class" : "grid-2"},
            fieldBlock("Title", textInput("Item title", entry.name,
                                          (v) => {
                                            entry.name = v;
@@ -703,7 +702,7 @@ function renderEntry(type, entry, rerender) {
 
 function dateRow(entry) {
   return el(
-      "div", {class : "grid-2"},
+      "div", {"class" : "grid-2"},
       fieldBlock("Start date", textInput("2021-01 or 2021", entry.start_date,
                                          (v) => {
                                            entry.start_date = v;
@@ -719,7 +718,7 @@ function dateRow(entry) {
 }
 
 function renderHighlights(entry, type) {
-  const wrap = el("div", {class : "field-block"});
+  const wrap = el("div", {"class" : "field-block"});
   wrap.appendChild(label("Highlights"));
   const list = el("div");
   const minHeight = type === "experience" ? "96px" : "38px";
@@ -733,7 +732,7 @@ function renderHighlights(entry, type) {
     });
     input.style.minHeight = minHeight;
     input.style.lineHeight = "1.5";
-    const item = el("div", {class : "list-item"}, input, iconBtn("×", () => {
+    const item = el("div", {"class" : "list-item"}, input, iconBtn("×", () => {
                       entry.highlights.splice(i, 1);
                       renderAll();
                     }));
@@ -749,14 +748,14 @@ function renderHighlights(entry, type) {
 }
 
 function renderAddSection() {
-  const wrap = el("div", {class : "section-add"});
+  const wrap = el("div", {"class" : "section-add"});
   const select = el("select");
   for (const [key, meta] of Object.entries(SECTION_TYPES)) {
     select.appendChild(el("option", {value : key}, meta.label));
   }
   wrap.appendChild(select);
   wrap.appendChild(el("button", {
-    class : "btn primary",
+    "class" : "btn primary",
     type : "button",
     onclick : () => {
       const type = select.value;
@@ -896,8 +895,9 @@ function loadState() {
       return null;
     }
     return JSON.parse(raw);
-  } catch (_err) {
+  } catch (err) {
     // Corrupt or unreadable saved state: start from the defaults instead.
+    console.warn("Ignoring unreadable saved state", err);
     return null;
   }
 }
