@@ -335,8 +335,10 @@ def test_multiple_sections_persist(page, base_url):
     page.reload()
     _wait_preview(page)
     titles = page.evaluate(SECTION_TITLES_SCRIPT)
-    assert "Projects" in titles
-    assert "Certifications" in titles
+    # Projects and Certifications already exist, so the added copies get
+    # unique titles instead of silently colliding (issue #105).
+    assert "Projects 2" in titles
+    assert "Certifications 2" in titles
     assert "Custom Section" in titles
 
 
