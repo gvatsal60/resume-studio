@@ -397,6 +397,22 @@ function schedulePreview() {
   previewTimer = setTimeout(updatePreview, 700);
 }
 
+/* Render right away, but only when Auto Preview is on. */
+function previewNowIfAuto() {
+  if (!$(AUTOPREVIEW_CHECKBOX).checked) {
+    return;
+  }
+  clearTimeout(previewTimer);
+  updatePreview();
+}
+
+/* After a structural edit (add/remove/move): redraw, re-render, persist. */
+function structureChanged() {
+  renderAll();
+  schedulePreview();
+  saveState();
+}
+
 async function updatePreview() {
   const overlay = $("#preview-empty");
   overlay.classList.remove("hidden");
@@ -604,7 +620,7 @@ function renderSocial() {
                         saveState();
                       }), iconBtn("×", () => {
                         state.cv.social_networks.splice(i, 1);
-                        renderAll();
+                        structureChanged();
                         saveState();
                       })));
     list.appendChild(row);
@@ -661,8 +677,7 @@ function renderSection(section, idx) {
                            type : "button",
                            onclick : () => {
                              state.cv.sections.splice(idx, 1);
-                             renderAll();
-                             saveState();
+                             structureChanged();
                            }
                          },
                             "Remove"))));
@@ -690,10 +705,7 @@ function renderSection(section, idx) {
   }
 
   section.entries.forEach((entry) => {
-    card.appendChild(renderEntry(section.type, entry, () => {
-      renderAll();
-      saveState();
-    }));
+    card.appendChild(renderEntry(section.type, entry, structureChanged));
   });
 
   card.appendChild(addSmallBtn(SECTION_TYPES[section.type].addLabel, () => {
@@ -891,7 +903,7 @@ function renderHighlights(entry, type) {
     input.style.lineHeight = "1.5";
     const item = el("div", {"class" : "list-item"}, input, iconBtn("×", () => {
                       entry.highlights.splice(i, 1);
-                      renderAll();
+                      structureChanged();
                     }));
     list.appendChild(item);
   });
@@ -1189,7 +1201,7 @@ async function init() {
 
     themeSel.addEventListener("change", (e) => {
       state.design.theme = e.target.value;
-      updatePreview();
+      previewNowIfAuto();
       saveState();
     });
     $("#accent-color").addEventListener("input", (e) => {
@@ -1200,6 +1212,8 @@ async function init() {
     $(AUTOPREVIEW_CHECKBOX).addEventListener("change", (e) => {
       state.ui.autopreview = e.target.checked;
       saveState();
+      // Show edits made while Auto Preview was off.
+      previewNowIfAuto();
     });
     $("#preview-btn").addEventListener("click", () => {
       updatePreview();
