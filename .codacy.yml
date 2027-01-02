@@ -1,4 +1,15 @@
+---
 exclude_paths:
   - "tests/**"
   - "uv.lock"
   - "eslint.config.js"
+# Codacy's bundled ESLint presets include ES5-only (es-x) and Flow typing
+# rules that conflict with this ES2022 browser code. frontend/app.js is linted
+# by the repository's own ESLint/JSHint pre-commit hooks and by SonarCloud.
+engines:
+  eslint-8:
+    exclude_paths:
+      - "frontend/app.js"
+  eslint-9:
+    exclude_paths:
+      - "frontend/app.js"

@@ -42,7 +42,6 @@ const uid = () => {
   return Array.from(a, b => b.toString(36)).join('');
 };
 
-// eslint-disable-next-line -- Flow type annotations do not apply here.
 function label(text) { return el("label", {"class" : "lbl"}, text); }
 
 function textInput(placeholder, value, onInput, type = "text") {
@@ -56,7 +55,6 @@ function textInput(placeholder, value, onInput, type = "text") {
 }
 
 function textareaInput(placeholder, value, onInput) {
-  // eslint-disable-next-line -- ES2015+ is the project baseline.
   const ta = el("textarea", {placeholder : placeholder || ""},
                 value !== null && value !== undefined ? value : "");
   ta.addEventListener("input", (e) => onInput(e.target.value));
