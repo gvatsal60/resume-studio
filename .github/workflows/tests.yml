@@ -18,9 +18,9 @@ jobs:
         with:
           enable-cache: true
       - run: |
-          uv sync --no-cache --quiet
-          uv run playwright install --with-deps chromium
-          uv run pytest tests -v
+          uv sync --locked --no-build --no-cache --quiet
+          uv run --locked --no-build playwright install --with-deps chromium
+          uv run --locked --no-build pytest tests -v
       - if: failure()
         run: |
           if [ -f tests/server.log ]; then
