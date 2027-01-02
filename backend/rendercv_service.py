@@ -7,7 +7,9 @@ import shutil
 import tempfile
 
 from rendercv.cli.render_command.run_rendercv import build_rendercv_dictionary_and_model
-from rendercv.exception import RenderCVUserValidationError
+from rendercv.exception import (  # pyright: ignore[reportMissingImports]
+    RenderCVUserValidationError,
+)
 from rendercv.renderer.pdf_png import generate_pdf
 from rendercv.renderer.typst import generate_typst
 from ruamel.yaml import YAML, compat

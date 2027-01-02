@@ -36,14 +36,16 @@ function el(tag, attrs = {}, ...children) {
 
 const uid = () => {
   const a = new Uint8Array(7);
-  window.crypto.getRandomValues(a);
+  /* jshint ignore:start */
+  crypto.getRandomValues(a);
+  /* jshint ignore:end */
   return Array.from(a, b => b.toString(36)).join('');
 };
 
 /**
  * @param {string} text
  */
-function label(text) { return el("label", {class : "lbl"}, text); }
+function label(text) { return el("label", {"class" : "lbl"}, text); }
 
 function textInput(placeholder, value, onInput, type = "text") {
   const input = el("input", {
@@ -341,6 +343,7 @@ function parseErrors(err) {
       return arr.join("\n");
     }
   } catch (_err) {
+    // Not a JSON array of messages; fall back to the raw message below.
   }
   return err.message;
 }
@@ -816,9 +819,11 @@ function inferType(entries) {
 function convertEntries(type, entries) {
   if (type === "summary") {
     const first = entries[0];
-    return [
-      {text : typeof first === "string" ? first : ((first && first.text) || "")}
-    ];
+    if (typeof first === "string") {
+      return [ {text : first} ];
+    }
+    const text = first ? first.text : "";
+    return [ {text : text || ""} ];
   }
   return entries.map((e) => {
     const o = {};
@@ -892,6 +897,7 @@ function loadState() {
     }
     return JSON.parse(raw);
   } catch (_err) {
+    // Corrupt or unreadable saved state: start from the defaults instead.
     return null;
   }
 }
