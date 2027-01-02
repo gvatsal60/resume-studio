@@ -3,6 +3,7 @@
 /* jshint -W097 */
 /* jshint -W138 */
 /* global AUTOPREVIEW_CHECKBOX, THEME_SELECT, EDITOR_SELECT, BOLD_BUTTON */
+/* global AbortController */
 
 "use strict";
 
@@ -266,6 +267,10 @@ const state = {
 };
 
 let previewUrl = null;
+/* Only the newest preview request may update the iframe or show an error;
+ * older in-flight requests are aborted and their results ignored. */
+let previewSeq = 0;
+let previewAbort = null;
 let activeField = null;
 
 function setActiveField(el) { activeField = el; }
@@ -297,11 +302,12 @@ async function apiGet(url) {
   return r.json();
 }
 
-async function renderPdf(url, payload) {
+async function renderPdf(url, payload, signal) {
   const r = await fetch(url, {
     method : "POST",
     headers : {"Content-Type" : "application/json"},
     body : JSON.stringify(payload),
+    signal,
   });
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
@@ -399,9 +405,19 @@ function schedulePreview() {
 
 async function updatePreview() {
   const overlay = $("#preview-empty");
+  const seq = previewSeq += 1;
+  if (previewAbort) {
+    previewAbort.abort();
+  }
+  const controller = new AbortController();
+  previewAbort = controller;
   overlay.classList.remove("hidden");
   try {
-    const blob = await renderPdf("/api/preview", buildPayload());
+    const blob =
+        await renderPdf("/api/preview", buildPayload(), controller.signal);
+    if (seq !== previewSeq) {
+      return;
+    }
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
     }
@@ -409,8 +425,15 @@ async function updatePreview() {
     $("#preview").src = previewUrl;
     overlay.classList.add("hidden");
   } catch (err) {
+    if (seq !== previewSeq) {
+      return;
+    }
     overlay.classList.add("hidden");
     showToast(parseErrors(err), true);
+  } finally {
+    if (previewAbort === controller) {
+      previewAbort = null;
+    }
   }
 }
 
