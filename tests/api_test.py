@@ -262,9 +262,10 @@ def test_render_with_extremely_long_field(base_url: str, defaults: dict):
     payload = defaults
     payload["cv"]["name"] = "X" * 10000
     r = _render(base_url, payload)
-    assert r.status_code == 422
-    body = r.json()
-    assert "errors" in body
+    # This used to fail only because RenderCV named its output file after
+    # cv.name ("File name too long", issue #107). Long names now render.
+    assert r.status_code == 200, r.text[:300]
+    assert r.content[:4] == b"%PDF"
 
 
 def test_render_design_panel_overrides(base_url: str, defaults: dict):

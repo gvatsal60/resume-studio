@@ -80,8 +80,20 @@ def render_cv(data: dict) -> bytes:
 
         # Direct all generated artifacts into the temp work directory.
         settings.setdefault("render_command", {})
+        # Fixed output file names: RenderCV's defaults embed cv.name, which
+        # overflows the 255-byte filename limit for long or non-Latin names.
+        # Every path is forced so a client can never make the server read or
+        # write files outside the temp dir.
+        out = workdir / "out"
         overrides = {
-            "output_folder": str(workdir / "out"),
+            "design": None,
+            "locale": None,
+            "output_folder": str(out),
+            "typst_path": str(out / "cv.typ"),
+            "pdf_path": str(out / "cv.pdf"),
+            "markdown_path": str(out / "cv.md"),
+            "html_path": str(out / "cv.html"),
+            "png_path": str(out / "cv.png"),
             "dont_generate_markdown": True,
             "dont_generate_html": True,
             "dont_generate_png": True,

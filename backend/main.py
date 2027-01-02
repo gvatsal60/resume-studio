@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import pathlib
+import unicodedata
+import urllib.parse
 
 import fastapi
 from fastapi import status
@@ -15,6 +17,28 @@ app = fastapi.FastAPI(title="Resume Builder", version="1.0.0")
 
 FRONTEND_DIR = pathlib.Path(__file__).resolve().parent.parent / "frontend"
 RENDER_FAILED = "Render failed"
+MAX_FILENAME_CHARS = 80
+# Latin letters that have no Unicode decomposition to plain ASCII.
+_ASCII_LETTERS = str.maketrans(
+    {
+        "Ø": "O",
+        "ø": "o",
+        "Æ": "AE",
+        "æ": "ae",
+        "Œ": "OE",
+        "œ": "oe",
+        "ß": "ss",
+        "Ł": "L",
+        "ł": "l",
+        "Đ": "D",
+        "đ": "d",
+        "Þ": "Th",
+        "þ": "th",
+        "Ð": "D",
+        "ð": "d",
+        "ı": "i",
+    }
+)
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +88,31 @@ def _render_pdf(data: dict) -> tuple[bytes | None, JSONResponse | None]:
         )
 
 
+def _filename_stem(name: object, *, ascii_only: bool) -> str:
+    """Letters, digits, ``-`` and ``_`` from the name; spaces become ``_``."""
+    text = unicodedata.normalize("NFKC", str(name or ""))
+    if ascii_only:
+        decomposed = unicodedata.normalize("NFKD", text.translate(_ASCII_LETTERS))
+        text = decomposed.encode("ascii", "ignore").decode("ascii")
+    kept = "".join(c if c.isalnum() or c in "-_" else " " for c in text)
+    stem = "_".join(kept.split())[:MAX_FILENAME_CHARS].strip("_-")
+    return stem or "Resume"
+
+
+def content_disposition(name: object) -> str:
+    """Build an attachment header that is valid for any resume name.
+
+    Header values must be Latin-1, so ``filename`` carries an ASCII fallback
+    and ``filename*`` (RFC 6266 / RFC 5987) carries the UTF-8 name.
+    """
+    fallback = _filename_stem(name, ascii_only=True)
+    utf8 = _filename_stem(name, ascii_only=False)
+    header = f'attachment; filename="{fallback}.pdf"'
+    if utf8 != fallback:
+        header += f"; filename*=UTF-8''{urllib.parse.quote(utf8 + '.pdf')}"
+    return header
+
+
 @app.get("/api/defaults")
 def api_defaults() -> fastapi.responses.JSONResponse:
     """Return starting resume data, design, locale and settings."""
@@ -101,14 +150,11 @@ async def api_render(request: fastapi.Request) -> fastapi.responses.Response:
     if isinstance(result, JSONResponse):
         return result
     data, pdf_bytes = result
-    name = (data.get("cv") or {}).get("name") or "Resume"
-    safe_name = "".join(c if c.isalnum() or c in " -_" else "_" for c in name).strip()
-    filename = f"{safe_name or 'Resume'}.pdf".replace(" ", "_")
-
+    name = (data.get("cv") or {}).get("name")
     return fastapi.responses.Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(name)},
     )
 
 
