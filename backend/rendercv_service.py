@@ -15,6 +15,43 @@ from rendercv.renderer.typst import generate_typst
 from ruamel.yaml import YAML, compat
 
 
+def _harden_markdown_parser() -> None:
+    """Make RenderCV's Markdown-to-Typst step treat user text as text.
+
+    RenderCV runs every field through Python-Markdown and then escapes Typst
+    characters, with two gaps:
+
+    - Raw HTML such as ``<Project X>`` is passed to Typst unescaped, where
+      ``<...>`` is label syntax: it fails to compile ("unclosed label") or,
+      for ``<Project>``, silently vanishes from the PDF.
+    - A lone backtick is left as-is and opens an unclosed raw block.
+
+    Resumes have no use for raw HTML, so that handling is switched off and
+    ``<``/``>`` get RenderCV's normal escaping. Backticks left in text nodes
+    are escaped; matched pairs are still rendered as inline code.
+    """
+    from rendercv.renderer.templater import markdown_parser
+
+    if getattr(markdown_parser, "_resume_studio_hardened", False):
+        return
+    md = markdown_parser.md
+    if "html" in md.inlinePatterns:
+        md.inlinePatterns.deregister("html")
+    if "html_block" in md.preprocessors:
+        md.preprocessors.deregister("html_block")
+
+    escape = markdown_parser.escape_typst_characters
+
+    def escape_with_backticks(string: str) -> str:
+        return escape(string).replace("`", "\\`")
+
+    markdown_parser.escape_typst_characters = escape_with_backticks
+    markdown_parser._resume_studio_hardened = True
+
+
+_harden_markdown_parser()
+
+
 class RenderError(Exception):
     """Raised when the resume data cannot be rendered.
 
