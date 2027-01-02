@@ -1,4 +1,8 @@
 /* Résumé Studio — frontend logic (framework-free). */
+/* jshint esversion: 11, browser: true, devel: true, undef: true */
+/* jshint -W097 */
+/* jshint -W138 */
+/* global AUTOPREVIEW_CHECKBOX, THEME_SELECT, EDITOR_SELECT, BOLD_BUTTON */
 
 "use strict";
 
@@ -9,148 +13,268 @@ const $ = (sel) => document.querySelector(sel);
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
-    if (k === "class") node.className = v;
-    else if (k.startsWith("on")) {
+    if (k === "class") {
+      node.className = v;
+    } else if (k.startsWith("on")) {
       // Only function-valued event handlers are allowed; string inline
       // handlers (e.g. onload="...") are rejected to prevent script injection.
-      if (typeof v === "function") node.addEventListener(k.slice(2), v);
+      if (typeof v === "function") {
+        node.addEventListener(k.slice(2), v);
+      }
     } else if (v !== null && v !== undefined && v !== false) {
       node.setAttribute(k, v);
     }
   }
   for (const c of children.flat()) {
-    if (c == null) continue;
+    if (c === null || c === undefined) {
+      continue;
+    }
     node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
   }
   return node;
 }
 
+/* exported uid */
 const uid = () => {
   const a = new Uint8Array(7);
+  /* jshint ignore:start */
   crypto.getRandomValues(a);
+  /* jshint ignore:end */
   return Array.from(a, b => b.toString(36)).join('');
 };
 
-function label(text) {
-  return el("label", { class: "lbl" }, text);
-}
+function label(text) { return el("label", {"class" : "lbl"}, text); }
 
 function textInput(placeholder, value, onInput, type = "text") {
   const input = el("input", {
     type,
-    placeholder: placeholder || "",
-    value: value ?? "",
+    placeholder : placeholder || "",
+    value : value !== null && value !== undefined ? value : "",
   });
   input.addEventListener("input", (e) => onInput(e.target.value));
   return input;
 }
 
 function textareaInput(placeholder, value, onInput) {
-  const ta = el("textarea", { placeholder: placeholder || "" }, value ?? "");
+  const ta = el("textarea", {placeholder : placeholder || ""},
+                value !== null && value !== undefined ? value : "");
   ta.addEventListener("input", (e) => onInput(e.target.value));
   return ta;
 }
 
 function fieldBlock(text, inputEl) {
-  return el("div", { class: "field-block" }, label(text), inputEl);
+  return el("div", {"class" : "field-block"}, label(text), inputEl);
 }
 
 function iconBtn(symbol, onClick) {
   return el("button", {
-    class: "icon-btn",
-    type: "button",
-    title: "Remove",
-    onclick: onClick,
-  }, symbol);
+    "class" : "icon-btn",
+    type : "button",
+    title : "Remove",
+    onclick : onClick,
+  },
+            symbol);
 }
 
 function addSmallBtn(text, onClick) {
-  return el("button", { class: "add-btn", type: "button", onclick: onClick }, text);
+  return el("button", {"class" : "add-btn", type : "button", onclick : onClick},
+            text);
 }
 
-function designSelect(options, value, onChange) {
-  const sel = el("select");
-  for (const [val, label] of Object.entries(options)) {
-    sel.appendChild(el("option", { value: val }, label));
+/* ------------------------------------------------------ design controls */
+
+/* Values accepted by RenderCV's design schema (rendercv 2.8). */
+const PAGE_SIZES = {
+  "a4" : "A4",
+  "a5" : "A5",
+  "us-letter" : "US Letter",
+  "us-executive" : "US Executive",
+};
+const BODY_ALIGNMENTS = {
+  "justified" : "Justified",
+  "justified-with-no-hyphenation" : "Justified (no hyphenation)",
+  "left" : "Left",
+};
+const FONT_FAMILIES = [
+  "DejaVu Sans Mono", "EB Garamond", "Fontin", "Gentium Book Plus", "Lato",
+  "Libertinus Serif", "Mukta", "New Computer Modern", "Noto Sans", "Open Sans",
+  "Open Sauce Sans", "Poppins", "Raleway", "Roboto", "Source Sans 3", "Ubuntu",
+  "XCharter"
+];
+const DIMENSION_RE = /^-?\d+(\.\d+)?(cm|in|pt|mm|em)$/;
+const MARGIN_SIDES = [ "top", "bottom", "left", "right" ];
+
+/* A Typst length such as "0.7in"; anything else means "use the theme default".
+ */
+function validDimension(value) {
+  const v = typeof value === "string" ? value.trim() : "";
+  return DIMENSION_RE.test(v) ? v : undefined;
+}
+
+function designChanged() {
+  schedulePreview();
+  saveState();
+}
+
+function designSelect(id, options, value, onChange) {
+  const sel = el("select", {id});
+  for (const [val, text] of Object.entries(options)) {
+    sel.appendChild(el("option", {value : val}, text));
   }
   sel.value = value;
-  sel.addEventListener("change", (e) => { onChange(e.target.value); schedulePreview(); saveState(); });
+  sel.addEventListener("change", (e) => {
+    onChange(e.target.value);
+    designChanged();
+  });
   return sel;
 }
 
-function designInput(value, placeholder, onChange) {
-  const inp = el("input", { type: "text", value: value || "", placeholder: placeholder || "" });
-  inp.addEventListener("input", (e) => { onChange(e.target.value); schedulePreview(); saveState(); });
+/* Free-text length input. Invalid values are flagged and not applied, so
+ * partially typed input never reaches the render API. Empty means "theme
+ * default". */
+function designInput(id, value, placeholder, onChange) {
+  const inp = el("input", {
+    id,
+    type : "text",
+    value : value || "",
+    placeholder : placeholder || "",
+    spellcheck : "false",
+    title : "A number followed by cm, in, pt, mm or em. Leave empty for the " +
+                "theme default.",
+  });
+  inp.addEventListener("input", (e) => {
+    const v = e.target.value.trim();
+    const ok = v === "" || validDimension(v) !== undefined;
+    inp.classList.toggle("invalid", !ok);
+    inp.setAttribute("aria-invalid", ok ? "false" : "true");
+    if (!ok) {
+      return;
+    }
+    onChange(v);
+    designChanged();
+  });
   return inp;
 }
 
-function designCheckbox(label, checked, onChange) {
-  const wrap = el("label", { class: "design-toggle" });
-  const cb = el("input", { type: "checkbox" });
-  if (checked) cb.checked = true;
-  cb.addEventListener("change", (e) => { onChange(e.target.checked); schedulePreview(); saveState(); });
-  wrap.appendChild(cb);
-  wrap.appendChild(el("span", {}, label));
-  return wrap;
+function designCheckbox(id, text, checked, onChange) {
+  const cb = el("input", {id, type : "checkbox"});
+  cb.checked = !!checked;
+  cb.addEventListener("change", (e) => {
+    onChange(e.target.checked);
+    designChanged();
+  });
+  return el("label", {"class" : "design-toggle"}, cb, el("span", {}, text));
 }
 
 /* ----------------------------------------------------------- section types */
 
 const SECTION_TYPES = {
-  summary: { label: "Summary", title: "Professional Summary", addLabel: "Add bullet" },
-  experience: { label: "Experience", title: "Experience", addLabel: "Add experience entry" },
-  education: { label: "Education", title: "Education", addLabel: "Add education entry" },
-  projects: { label: "Projects", title: "Projects", addLabel: "Add project entry" },
-  skills: { label: "Skills", title: "Skills", addLabel: "Add skill entry" },
-  certifications: { label: "Certifications", title: "Certifications", addLabel: "Add certification entry" },
-  custom: { label: "Custom", title: "Custom Section", addLabel: "Add entry" },
+  summary : {
+    label : "Summary",
+    title : "Professional Summary",
+    addLabel : "Add bullet"
+  },
+  experience : {
+    label : "Experience",
+    title : "Experience",
+    addLabel : "Add experience entry"
+  },
+  education : {
+    label : "Education",
+    title : "Education",
+    addLabel : "Add education entry"
+  },
+  projects :
+      {label : "Projects", title : "Projects", addLabel : "Add project entry"},
+  skills : {label : "Skills", title : "Skills", addLabel : "Add skill entry"},
+  certifications : {
+    label : "Certifications",
+    title : "Certifications",
+    addLabel : "Add certification entry"
+  },
+  custom : {label : "Custom", title : "Custom Section", addLabel : "Add entry"},
 };
 
 function newEntry(type) {
   switch (type) {
-    case "summary":
-      return { text: "" };
-    case "experience":
-      return { company: "", position: "", start_date: "", end_date: "", location: "", summary: "", highlights: [] };
-    case "education":
-      return { institution: "", area: "", degree: "", start_date: "", end_date: "", location: "", highlights: [] };
-    case "projects":
-      return { name: "", date: "", summary: "", highlights: [] };
-    case "skills":
-      return { label: "", details: "" };
-    case "certifications":
-      return { bullet: "" };
-    case "custom":
-      return { name: "", date: "", summary: "", highlights: [] };
-    default:
-      return { text: "" };
+  case "summary":
+    return {text : ""};
+  case "experience":
+    return {
+      company : "",
+      position : "",
+      start_date : "",
+      end_date : "",
+      location : "",
+      summary : "",
+      highlights : []
+    };
+  case "education":
+    return {
+      institution : "",
+      area : "",
+      degree : "",
+      start_date : "",
+      end_date : "",
+      location : "",
+      highlights : []
+    };
+  case "projects":
+    return {name : "", date : "", summary : "", highlights : []};
+  case "skills":
+    return {label : "", details : ""};
+  case "certifications":
+    return {bullet : ""};
+  case "custom":
+    return {name : "", date : "", summary : "", highlights : []};
+  default:
+    return {text : ""};
   }
 }
 
 /* --------------------------------------------------------------- state */
 
 const state = {
-  cv: {
-    name: "", headline: "", location: "", email: "", phone: "",
-    website: "", photo: "", social_networks: [],
-    sections: [],
+  cv : {
+    name : "",
+    headline : "",
+    location : "",
+    email : "",
+    phone : "",
+    website : "",
+    photo : "",
+    social_networks : [],
+    sections : [],
   },
-  design: { theme: "engineeringresumes", pageSize: "a4", showFooter: false, showTopNote: false, accent: "#4f46e5", alignment: "justified", lineSpacing: "0.5em", fontFamily: "XCharter", margins: { top: "0.7in", bottom: "0.7in", left: "0.7in", right: "0.7in" }, underlineLinks: true, showExternalLinkIcon: false },
-  locale: {},
-  settings: {},
-  ui: { autopreview: true },
+  design : {
+    theme : "engineeringresumes",
+    pageSize : "a4",
+    showFooter : false,
+    showTopNote : false,
+    accent : "#4f46e5",
+    alignment : "justified",
+    lineSpacing : "",
+    fontFamily : "",
+    margins : {top : "", bottom : "", left : "", right : ""},
+    underlineLinks : true,
+    showExternalLinkIcon : false,
+    header : null,
+  },
+  locale : {},
+  settings : {},
+  ui : {autopreview : true},
 };
 
 let previewUrl = null;
 let activeField = null;
 
-function setActiveField(el) {
-  activeField = el;
-}
+function setActiveField(el) { activeField = el; }
 
 function formatActiveField(before, after) {
   const el = activeField;
-  if (!el || (el.tagName !== "TEXTAREA" && el.tagName !== "INPUT")) return;
+  if (!el || (el.tagName !== "TEXTAREA" && el.tagName !== "INPUT")) {
+    return;
+  }
   const start = el.selectionStart;
   const end = el.selectionEnd;
   const text = el.value;
@@ -161,7 +285,7 @@ function formatActiveField(before, after) {
   const newPos = start + before.length + selected.length;
   el.setSelectionRange(newPos, newPos);
   el.focus();
-  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(new Event("input", {bubbles : true}));
   schedulePreview();
   saveState();
 }
@@ -175,13 +299,14 @@ async function apiGet(url) {
 
 async function renderPdf(url, payload) {
   const r = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    method : "POST",
+    headers : {"Content-Type" : "application/json"},
+    body : JSON.stringify(payload),
   });
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
-    throw new Error(JSON.stringify(data.errors || [data.detail || "Render failed"]));
+    throw new Error(
+        JSON.stringify(data.errors || [ data.detail || "Render failed" ]));
   }
   return r.blob();
 }
@@ -193,47 +318,49 @@ function buildPayload() {
     sections[toTitleCase(s.title)] = entriesToData(s.type, s.entries);
   }
   const out = {
-    cv: {
-      name: cv.name || null,
-      headline: cv.headline || null,
-      location: cv.location || null,
-      email: cv.email || null,
-      phone: cv.phone || null,
-      website: cv.website || null,
-      photo: cv.photo || null,
-      social_networks: (cv.social_networks || []).filter(
-        (n) => n.network || n.username
-      ).map((n) => ({ network: n.network, username: n.username })),
+    cv : {
+      name : cv.name || null,
+      headline : cv.headline || null,
+      location : cv.location || null,
+      email : cv.email || null,
+      phone : cv.phone || null,
+      website : cv.website || null,
+      photo : cv.photo || null,
+      social_networks :
+          (cv.social_networks || [])
+              .filter((n) => n.network || n.username)
+              .map((n) => ({network : n.network, username : n.username})),
       sections,
     },
-    design: {
-      theme: state.design.theme,
-      page: {
-        size: state.design.pageSize,
-        top_margin: state.design.margins.top,
-        bottom_margin: state.design.margins.bottom,
-        left_margin: state.design.margins.left,
-        right_margin: state.design.margins.right,
-        show_footer: state.design.showFooter,
-        show_top_note: state.design.showTopNote,
+    design : {
+      theme : state.design.theme,
+      page : {
+        size : state.design.pageSize,
+        top_margin : validDimension(state.design.margins.top),
+        bottom_margin : validDimension(state.design.margins.bottom),
+        left_margin : validDimension(state.design.margins.left),
+        right_margin : validDimension(state.design.margins.right),
+        show_footer : state.design.showFooter,
+        show_top_note : state.design.showTopNote,
       },
-      colors: {
-        section_titles: state.design.accent,
-        links: state.design.accent,
-        connections: state.design.accent,
+      colors : {
+        section_titles : state.design.accent,
+        links : state.design.accent,
+        connections : state.design.accent,
       },
-      typography: {
-        alignment: state.design.alignment,
-        line_spacing: state.design.lineSpacing,
+      typography : {
+        alignment : state.design.alignment,
+        line_spacing : validDimension(state.design.lineSpacing),
+        font_family : state.design.fontFamily || undefined,
       },
-      links: {
-        underline: state.design.underlineLinks,
-        show_external_link_icon: state.design.showExternalLinkIcon,
+      links : {
+        underline : state.design.underlineLinks,
+        show_external_link_icon : state.design.showExternalLinkIcon,
       },
-      header: state.design.header || undefined,
+      header : state.design.header || undefined,
     },
-    locale: state.locale,
-    settings: state.settings,
+    locale : state.locale,
+    settings : state.settings,
   };
   return out;
 }
@@ -242,8 +369,12 @@ function entriesToData(type, entries) {
   const clean = (obj) => {
     const o = {};
     for (const [k, v] of Object.entries(obj)) {
-      if (v === "" || v === null || v === undefined) continue;
-      if (Array.isArray(v) && v.length === 0) continue;
+      if (v === "" || v === null || v === undefined) {
+        continue;
+      }
+      if (Array.isArray(v) && v.length === 0) {
+        continue;
+      }
       o[k] = v;
     }
     return o;
@@ -254,11 +385,14 @@ function entriesToData(type, entries) {
   return entries.map((e) => clean(e)).filter((o) => Object.keys(o).length > 0);
 }
 
-/* --------------------------------------------------------- preview / download */
+/* --------------------------------------------------------- preview / download
+ */
 
 let previewTimer = null;
 function schedulePreview() {
-  if (!$(AUTOPREVIEW_CHECKBOX).checked) return;
+  if (!$(AUTOPREVIEW_CHECKBOX).checked) {
+    return;
+  }
   clearTimeout(previewTimer);
   previewTimer = setTimeout(updatePreview, 700);
 }
@@ -268,7 +402,9 @@ async function updatePreview() {
   overlay.classList.remove("hidden");
   try {
     const blob = await renderPdf("/api/preview", buildPayload());
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+    }
     previewUrl = URL.createObjectURL(blob);
     $("#preview").src = previewUrl;
     overlay.classList.add("hidden");
@@ -282,7 +418,7 @@ async function downloadPdf() {
   try {
     const blob = await renderPdf("/api/render", buildPayload());
     const url = URL.createObjectURL(blob);
-    const a = el("a", { href: url, download: filenameFromState() });
+    const a = el("a", {href : url, download : filenameFromState()});
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -295,23 +431,25 @@ async function downloadPdf() {
 
 function sanitizeFilename(name) {
   const cleaned = String(name || "")
-    .replace(/[^\w.\- ]+/g, "")
-    .replace(/\s+/g, "_")
-    .replace(/^\.+/, "")
-    .slice(0, 80)
-    .trim();
+                      .replace(/[^\w.\- ]+/g, "")
+                      .replace(/\s+/g, "_")
+                      .replace(/^\.+/, "")
+                      .slice(0, 80)
+                      .trim();
   return `${cleaned || "Resume"}.pdf`;
 }
 
-function filenameFromState() {
-  return sanitizeFilename(state.cv.name);
-}
+function filenameFromState() { return sanitizeFilename(state.cv.name); }
 
 function parseErrors(err) {
   try {
     const arr = JSON.parse(err.message);
-    if (Array.isArray(arr)) return arr.join("\n");
-  } catch {}
+    if (Array.isArray(arr)) {
+      return arr.join("\n");
+    }
+  } catch (_err) {
+    // Not a JSON array of messages; fall back to the raw message below.
+  }
   return err.message;
 }
 
@@ -336,48 +474,52 @@ function showToast(msg, isError = false) {
 /* ----------------------------------------------------------- form rendering */
 
 function renderDesignPanel() {
-  const card = el("div", { class: "card" });
+  const d = state.design;
+  const card = el("div", {"class" : "card design-panel"});
+  card.appendChild(el("div", {"class" : "card-head"},
+                      el("div", {"class" : "card-title"},
+                         el("span", {"class" : "dot"}), "Design")));
+
+  const fonts = {"" : "Theme default"};
+  for (const f of FONT_FAMILIES) {
+    fonts[f] = f;
+  }
+
+  card.appendChild(el(
+      "div", {"class" : "grid-2"},
+      fieldBlock("Page size", designSelect("page-size", PAGE_SIZES, d.pageSize,
+                                           (v) => { d.pageSize = v; })),
+      fieldBlock("Alignment",
+                 designSelect("alignment", BODY_ALIGNMENTS, d.alignment,
+                              (v) => { d.alignment = v; }))));
+  card.appendChild(el(
+      "div", {"class" : "grid-2"},
+      fieldBlock("Line spacing",
+                 designInput("line-spacing", d.lineSpacing, "Theme default",
+                             (v) => { d.lineSpacing = v; })),
+      fieldBlock("Font family", designSelect("font-family", fonts, d.fontFamily,
+                                             (v) => { d.fontFamily = v; }))));
+
+  const margins = el("div", {"class" : "grid-4"});
+  for (const side of MARGIN_SIDES) {
+    margins.appendChild(fieldBlock(
+        "Margin " + side,
+        designInput("margin-" + side, d.margins[side], "Theme default",
+                    (v) => { d.margins[side] = v; })));
+  }
+  card.appendChild(margins);
+
   card.appendChild(
-    el("div", { class: "card-head" }, el("div", { class: "card-title" },
-      el("span", { class: "dot" }), "Design"))
-  );
-
-  const g1 = el("div", { class: "grid-2" });
-  g1.appendChild(fieldBlock("Page size", designSelect(
-    { a4: "A4", "us-letter": "US Letter" },
-    state.design.pageSize,
-    (v) => state.design.pageSize = v
-  )));
-  g1.appendChild(fieldBlock("Alignment", designSelect(
-    { justified: "Justified", left: "Left", right: "Right" },
-    state.design.alignment,
-    (v) => state.design.alignment = v
-  )));
-  card.appendChild(g1);
-
-  const g2 = el("div", { class: "grid-2", style: "margin-top:12px" });
-  g2.appendChild(fieldBlock("Line spacing", designInput(state.design.lineSpacing, "0.5em", (v) => state.design.lineSpacing = v)));
-  g2.appendChild(fieldBlock("Font family", designSelect(
-    { "XCharter": "XCharter", "Latin Modern Roman": "Latin Modern", "New Computer Modern": "New Computer Modern" },
-    state.design.fontFamily || "XCharter",
-    (v) => state.design.fontFamily = v
-  )));
-  card.appendChild(g2);
-
-  const g3 = el("div", { class: "grid-4", style: "margin-top:12px" });
-  g3.appendChild(fieldBlock("Margin top", designInput(state.design.margins.top, "0.7in", (v) => state.design.margins.top = v)));
-  g3.appendChild(fieldBlock("Margin bottom", designInput(state.design.margins.bottom, "0.7in", (v) => state.design.margins.bottom = v)));
-  g3.appendChild(fieldBlock("Margin left", designInput(state.design.margins.left, "0.7in", (v) => state.design.margins.left = v)));
-  g3.appendChild(fieldBlock("Margin right", designInput(state.design.margins.right, "0.7in", (v) => state.design.margins.right = v)));
-  card.appendChild(g3);
-
-  const toggles = el("div", { class: "design-toggles" });
-  toggles.appendChild(designCheckbox("Show footer", state.design.showFooter, (v) => state.design.showFooter = v));
-  toggles.appendChild(designCheckbox("Show top note", state.design.showTopNote, (v) => state.design.showTopNote = v));
-  toggles.appendChild(designCheckbox("Underline links", state.design.underlineLinks, (v) => state.design.underlineLinks = v));
-  toggles.appendChild(designCheckbox("Link icons", state.design.showExternalLinkIcon, (v) => state.design.showExternalLinkIcon = v));
-  card.appendChild(toggles);
-
+      el("div", {"class" : "design-toggles"},
+         designCheckbox("show-footer", "Show footer", d.showFooter,
+                        (v) => { d.showFooter = v; }),
+         designCheckbox("show-top-note", "Show top note", d.showTopNote,
+                        (v) => { d.showTopNote = v; }),
+         designCheckbox("underline-links", "Underline links", d.underlineLinks,
+                        (v) => { d.underlineLinks = v; }),
+         designCheckbox("show-external-link-icon", "Link icons",
+                        d.showExternalLinkIcon,
+                        (v) => { d.showExternalLinkIcon = v; })));
   return card;
 }
 
@@ -387,72 +529,101 @@ function renderAll() {
   editor.appendChild(renderDesignPanel());
   editor.appendChild(renderBasics());
   editor.appendChild(renderSocial());
-  state.cv.sections.forEach((section, idx) => {
-    editor.appendChild(renderSection(section, idx));
-  });
+  state.cv.sections.forEach(
+      (section, idx) => { editor.appendChild(renderSection(section, idx)); });
   editor.appendChild(renderAddSection());
 }
 
 function renderBasics() {
   const cv = state.cv;
-  const card = el("div", { class: "card" });
+  const card = el("div", {"class" : "card"});
+  card.appendChild(el("div", {"class" : "card-head"},
+                      el("div", {"class" : "card-title"},
+                         el("span", {"class" : "dot"}), "Basics")));
+  card.appendChild(el("div", {"class" : "grid-2"},
+                      fieldBlock("Full name", textInput("Jane Doe", cv.name,
+                                                        (v) => {
+                                                          cv.name = v;
+                                                          schedulePreview();
+                                                          saveState();
+                                                        })),
+                      fieldBlock("Headline", textInput("Software Engineer",
+                                                       cv.headline, (v) => {
+                                                         cv.headline = v;
+                                                         schedulePreview();
+                                                         saveState();
+                                                       }))));
   card.appendChild(
-    el("div", { class: "card-head" }, el("div", { class: "card-title" },
-      el("span", { class: "dot" }), "Basics"))
-  );
-  card.appendChild(
-    el("div", { class: "grid-2" },
-      fieldBlock("Full name", textInput("Jane Doe", cv.name, (v) => { cv.name = v; schedulePreview(); saveState(); })),
-      fieldBlock("Headline", textInput("Software Engineer", cv.headline, (v) => { cv.headline = v; schedulePreview(); saveState(); }))
-    )
-  );
-  card.appendChild(
-    el("div", { class: "grid-2" },
-      fieldBlock("Location", textInput("City, Country", cv.location, (v) => { cv.location = v; schedulePreview(); saveState(); })),
-      fieldBlock("Email", textInput("you@example.com", cv.email, (v) => { cv.email = v; schedulePreview(); saveState(); }, "email"))
-    )
-  );
-  card.appendChild(
-    el("div", { class: "grid-2" },
-      fieldBlock("Phone", textInput("+1 555 123 4567", cv.phone, (v) => { cv.phone = v; schedulePreview(); saveState(); }, "tel")),
-      fieldBlock("Website", textInput("https://yoursite.com", cv.website, (v) => { cv.website = v; schedulePreview(); saveState(); }, "url"))
-    )
-  );
+      el("div", {"class" : "grid-2"},
+         fieldBlock("Location", textInput("City, Country", cv.location,
+                                          (v) => {
+                                            cv.location = v;
+                                            schedulePreview();
+                                            saveState();
+                                          })),
+         fieldBlock("Email", textInput("you@example.com", cv.email, (v) => {
+                      cv.email = v;
+                      schedulePreview();
+                      saveState();
+                    }, "email"))));
+  card.appendChild(el("div", {"class" : "grid-2"},
+                      fieldBlock("Phone", textInput("+1 555 123 4567", cv.phone,
+                                                    (v) => {
+                                                      cv.phone = v;
+                                                      schedulePreview();
+                                                      saveState();
+                                                    },
+                                                    "tel")),
+                      fieldBlock("Website", textInput("https://yoursite.com",
+                                                      cv.website, (v) => {
+                                                        cv.website = v;
+                                                        schedulePreview();
+                                                        saveState();
+                                                      }, "url"))));
   return card;
 }
 
 function renderSocial() {
-  const card = el("div", { class: "card" });
-  card.appendChild(
-    el("div", { class: "card-head" }, el("div", { class: "card-title" },
-      el("span", { class: "dot" }), "Social networks"))
-  );
+  const card = el("div", {"class" : "card"});
+  card.appendChild(el("div", {"class" : "card-head"},
+                      el("div", {"class" : "card-title"},
+                         el("span", {"class" : "dot"}), "Social networks")));
   const list = el("div");
   state.cv.social_networks.forEach((net, i) => {
-    const row = el("div", { class: "grid-2", style: "margin-bottom:8px" },
-      textInput("LinkedIn", net.network, (v) => { net.network = v; schedulePreview(); saveState(); }),
-      el("div", { style: "display:flex;gap:8px" },
-        textInput("username or url", net.username, (v) => { net.username = v; schedulePreview(); saveState(); }),
-        iconBtn("×", () => { state.cv.social_networks.splice(i, 1); renderAll(); saveState(); })
-      )
-    );
+    const row = el("div", {"class" : "grid-2", style : "margin-bottom:8px"},
+                   textInput("LinkedIn", net.network,
+                             (v) => {
+                               net.network = v;
+                               schedulePreview();
+                               saveState();
+                             }),
+                   el("div", {style : "display:flex;gap:8px"},
+                      textInput("username or url", net.username, (v) => {
+                        net.username = v;
+                        schedulePreview();
+                        saveState();
+                      }), iconBtn("×", () => {
+                        state.cv.social_networks.splice(i, 1);
+                        renderAll();
+                        saveState();
+                      })));
     list.appendChild(row);
   });
   card.appendChild(list);
-  card.appendChild(
-    addSmallBtn("Add social network", () => {
-      state.cv.social_networks.push({ network: "", username: "" });
-      renderAll();
-      saveState();
-    })
-  );
+  card.appendChild(addSmallBtn("Add social network", () => {
+    state.cv.social_networks.push({network : "", username : ""});
+    renderAll();
+    saveState();
+  }));
   return card;
 }
 
 function renderSection(section, idx) {
-  const card = el("div", { class: "card" });
+  const card = el("div", {"class" : "card"});
   const titleInput = textInput("Section title", section.title, (v) => {
-    section.title = v; schedulePreview(); saveState();
+    section.title = v;
+    schedulePreview();
+    saveState();
   });
   titleInput.style.fontWeight = "700";
   titleInput.style.fontSize = "15px";
@@ -460,37 +631,54 @@ function renderSection(section, idx) {
   titleInput.style.padding = "0";
   titleInput.style.background = "transparent";
   titleInput.style.boxShadow = "none";
-  titleInput.addEventListener("focus", () => (titleInput.style.border = "1px solid var(--line-strong)"));
+  titleInput.addEventListener(
+      "focus",
+      () => (titleInput.style.border = "1px solid var(--line-strong)"));
   titleInput.addEventListener("blur", () => (titleInput.style.border = "none"));
 
-  card.appendChild(
-    el("div", { class: "card-head" },
-      el("div", { class: "card-title" }, el("span", { class: "dot" }), titleInput),
-      el("div", { class: "card-controls" },
-        el("button", {
-          class: "card-move", type: "button", title: "Move up", disabled: idx === 0,
-          onclick: () => moveSection(idx, idx - 1),
-        }, "↑"),
-        el("button", {
-          class: "card-move", type: "button", title: "Move down",
-          disabled: idx === state.cv.sections.length - 1,
-          onclick: () => moveSection(idx, idx + 1),
-        }, "↓"),
-        el("button", { class: "card-remove", type: "button", onclick: () => {
-          state.cv.sections.splice(idx, 1); renderAll(); saveState();
-        } }, "Remove")
-      )
-    )
-  );
+  card.appendChild(el("div", {"class" : "card-head"},
+                      el("div", {"class" : "card-title"},
+                         el("span", {"class" : "dot"}), titleInput),
+                      el("div", {"class" : "card-controls"},
+                         el("button", {
+                           "class" : "card-move",
+                           type : "button",
+                           title : "Move up",
+                           disabled : idx === 0,
+                           onclick : () => moveSection(idx, idx - 1),
+                         },
+                            "↑"),
+                         el("button", {
+                           "class" : "card-move",
+                           type : "button",
+                           title : "Move down",
+                           disabled : idx === state.cv.sections.length - 1,
+                           onclick : () => moveSection(idx, idx + 1),
+                         },
+                            "↓"),
+                         el("button", {
+                           "class" : "card-remove",
+                           type : "button",
+                           onclick : () => {
+                             state.cv.sections.splice(idx, 1);
+                             renderAll();
+                             saveState();
+                           }
+                         },
+                            "Remove"))));
 
   if (section.type === "summary") {
-    if (!section.entries.length) section.entries.push(newEntry("summary"));
-    const summaryArea = textareaInput("Write a short professional summary…", section.entries[0].text, (v) => {
-      section.entries[0].text = v;
-      summaryArea.style.height = "auto";
-      summaryArea.style.height = summaryArea.scrollHeight + "px";
-      schedulePreview(); saveState();
-    });
+    if (!section.entries.length) {
+      section.entries.push(newEntry("summary"));
+    }
+    const summaryArea = textareaInput(
+        "Write a short professional summary…", section.entries[0].text, (v) => {
+          section.entries[0].text = v;
+          summaryArea.style.height = "auto";
+          summaryArea.style.height = summaryArea.scrollHeight + "px";
+          schedulePreview();
+          saveState();
+        });
     summaryArea.style.minHeight = "160px";
     summaryArea.style.lineHeight = "1.6";
     requestAnimationFrame(() => {
@@ -501,95 +689,193 @@ function renderSection(section, idx) {
     return card;
   }
 
-  section.entries.forEach((entry, eIdx) => {
-    card.appendChild(renderEntry(section.type, entry, () => { renderAll(); saveState(); }));
+  section.entries.forEach((entry) => {
+    card.appendChild(renderEntry(section.type, entry, () => {
+      renderAll();
+      saveState();
+    }));
   });
 
-  card.appendChild(
-    addSmallBtn(SECTION_TYPES[section.type].addLabel, () => {
-      section.entries.push(newEntry(section.type));
-      renderAll(); saveState();
-    })
-  );
+  card.appendChild(addSmallBtn(SECTION_TYPES[section.type].addLabel, () => {
+    section.entries.push(newEntry(section.type));
+    renderAll();
+    saveState();
+  }));
   return card;
 }
 
 function renderEntry(type, entry, rerender) {
-  const node = el("div", { class: "entry" });
-  node.appendChild(
-    el("div", { class: "entry-head" },
-      el("span", {}, SECTION_TYPES[type].label + " entry"),
-      el("button", { class: "entry-remove", type: "button", onclick: () => {
-        const sec = currentSectionOf(entry);
-        if (sec) {
-          const i = sec.entries.indexOf(entry);
-          if (i >= 0) sec.entries.splice(i, 1);
-        }
-        rerender();
-      } }, "Remove")
-    )
-  );
+  const node = el("div", {"class" : "entry"});
+  node.appendChild(el("div", {"class" : "entry-head"},
+                      el("span", {}, SECTION_TYPES[type].label + " entry"),
+                      el("button", {
+                        "class" : "entry-remove",
+                        type : "button",
+                        onclick : () => {
+                          const sec = currentSectionOf(entry);
+                          if (sec) {
+                            const i = sec.entries.indexOf(entry);
+                            if (i >= 0) {
+                              sec.entries.splice(i, 1);
+                            }
+                          }
+                          rerender();
+                        }
+                      },
+                         "Remove")));
 
   if (type === "summary") {
-    node.appendChild(fieldBlock("Bullet / line", textareaInput("One sentence about you…", entry.text, (v) => { entry.text = v; schedulePreview(); saveState(); })));
+    node.appendChild(
+        fieldBlock("Bullet / line",
+                   textareaInput("One sentence about you…", entry.text, (v) => {
+                     entry.text = v;
+                     schedulePreview();
+                     saveState();
+                   })));
   } else if (type === "experience") {
     node.appendChild(
-      el("div", { class: "grid-2" },
-        fieldBlock("Company", textInput("Acme Inc.", entry.company, (v) => { entry.company = v; schedulePreview(); saveState(); })),
-        fieldBlock("Position", textInput("Engineer", entry.position, (v) => { entry.position = v; schedulePreview(); saveState(); }))
-      )
-    );
+        el("div", {"class" : "grid-2"},
+           fieldBlock("Company", textInput("Acme Inc.", entry.company,
+                                           (v) => {
+                                             entry.company = v;
+                                             schedulePreview();
+                                             saveState();
+                                           })),
+           fieldBlock("Position", textInput("Engineer", entry.position, (v) => {
+                        entry.position = v;
+                        schedulePreview();
+                        saveState();
+                      }))));
     node.appendChild(dateRow(entry));
-    node.appendChild(fieldBlock("Location", textInput("City", entry.location, (v) => { entry.location = v; schedulePreview(); saveState(); })));
-    node.appendChild(fieldBlock("Summary (optional)", textareaInput("Short description…", entry.summary, (v) => { entry.summary = v; schedulePreview(); saveState(); })));
+    node.appendChild(
+        fieldBlock("Location", textInput("City", entry.location, (v) => {
+                     entry.location = v;
+                     schedulePreview();
+                     saveState();
+                   })));
+    node.appendChild(
+        fieldBlock("Summary (optional)",
+                   textareaInput("Short description…", entry.summary, (v) => {
+                     entry.summary = v;
+                     schedulePreview();
+                     saveState();
+                   })));
     node.appendChild(renderHighlights(entry, type));
   } else if (type === "education") {
-    const instArea = textareaInput("University", entry.institution, (v) => { entry.institution = v; schedulePreview(); saveState(); });
+    const instArea = textareaInput("University", entry.institution, (v) => {
+      entry.institution = v;
+      schedulePreview();
+      saveState();
+    });
     instArea.style.minHeight = "52px";
     instArea.style.lineHeight = "1.5";
     node.appendChild(fieldBlock("Institution", instArea));
-    node.appendChild(fieldBlock("Degree", textInput("B.Sc.", entry.degree, (v) => { entry.degree = v; schedulePreview(); saveState(); })));
-    node.appendChild(fieldBlock("Area", textInput("Computer Science", entry.area, (v) => { entry.area = v; schedulePreview(); saveState(); })));
-    node.appendChild(fieldBlock("Location", textInput("City", entry.location, (v) => { entry.location = v; schedulePreview(); saveState(); })));
+    node.appendChild(
+        fieldBlock("Degree", textInput("B.Sc.", entry.degree, (v) => {
+                     entry.degree = v;
+                     schedulePreview();
+                     saveState();
+                   })));
+    node.appendChild(
+        fieldBlock("Area", textInput("Computer Science", entry.area, (v) => {
+                     entry.area = v;
+                     schedulePreview();
+                     saveState();
+                   })));
+    node.appendChild(
+        fieldBlock("Location", textInput("City", entry.location, (v) => {
+                     entry.location = v;
+                     schedulePreview();
+                     saveState();
+                   })));
     node.appendChild(dateRow(entry));
     node.appendChild(renderHighlights(entry, type));
   } else if (type === "projects") {
-    const nameArea = textareaInput("Project name", entry.name, (v) => { entry.name = v; schedulePreview(); saveState(); });
+    const nameArea = textareaInput("Project name", entry.name, (v) => {
+      entry.name = v;
+      schedulePreview();
+      saveState();
+    });
     nameArea.style.minHeight = "52px";
     nameArea.style.lineHeight = "1.5";
     node.appendChild(fieldBlock("Name", nameArea));
-    node.appendChild(fieldBlock("Date (optional)", textInput("2024-11", entry.date, (v) => { entry.date = v; schedulePreview(); saveState(); })));
-    node.appendChild(fieldBlock("Summary", textareaInput("What it does…", entry.summary, (v) => { entry.summary = v; schedulePreview(); saveState(); })));
+    node.appendChild(
+        fieldBlock("Date (optional)", textInput("2024-11", entry.date, (v) => {
+                     entry.date = v;
+                     schedulePreview();
+                     saveState();
+                   })));
+    node.appendChild(fieldBlock(
+        "Summary", textareaInput("What it does…", entry.summary, (v) => {
+          entry.summary = v;
+          schedulePreview();
+          saveState();
+        })));
     node.appendChild(renderHighlights(entry, type));
   } else if (type === "skills") {
-    node.appendChild(fieldBlock("Label", textInput("Languages", entry.label, (v) => { entry.label = v; schedulePreview(); saveState(); })));
     node.appendChild(
-      fieldBlock("Details", textareaInput("Python, Go, Rust, …", entry.details, (v) => { entry.details = v; schedulePreview(); saveState(); }))
-    );
+        fieldBlock("Label", textInput("Languages", entry.label, (v) => {
+                     entry.label = v;
+                     schedulePreview();
+                     saveState();
+                   })));
+    node.appendChild(fieldBlock(
+        "Details", textareaInput("Python, Go, Rust, …", entry.details, (v) => {
+          entry.details = v;
+          schedulePreview();
+          saveState();
+        })));
   } else if (type === "certifications") {
-    node.appendChild(fieldBlock("Certification", textareaInput("AWS Certified …", entry.bullet, (v) => { entry.bullet = v; schedulePreview(); saveState(); })));
+    node.appendChild(fieldBlock(
+        "Certification", textareaInput("AWS Certified …", entry.bullet, (v) => {
+          entry.bullet = v;
+          schedulePreview();
+          saveState();
+        })));
   } else if (type === "custom") {
     node.appendChild(
-      el("div", { class: "grid-2" },
-        fieldBlock("Title", textInput("Item title", entry.name, (v) => { entry.name = v; schedulePreview(); saveState(); })),
-        fieldBlock("Date (optional)", textInput("2024", entry.date, (v) => { entry.date = v; schedulePreview(); saveState(); }))
-      )
-    );
-    node.appendChild(fieldBlock("Summary", textareaInput("Description…", entry.summary, (v) => { entry.summary = v; schedulePreview(); saveState(); })));
+        el("div", {"class" : "grid-2"},
+           fieldBlock("Title", textInput("Item title", entry.name,
+                                         (v) => {
+                                           entry.name = v;
+                                           schedulePreview();
+                                           saveState();
+                                         })),
+           fieldBlock("Date (optional)", textInput("2024", entry.date, (v) => {
+                        entry.date = v;
+                        schedulePreview();
+                        saveState();
+                      }))));
+    node.appendChild(fieldBlock(
+        "Summary", textareaInput("Description…", entry.summary, (v) => {
+          entry.summary = v;
+          schedulePreview();
+          saveState();
+        })));
     node.appendChild(renderHighlights(entry, type));
   }
   return node;
 }
 
 function dateRow(entry) {
-  return el("div", { class: "grid-2" },
-    fieldBlock("Start date", textInput("2021-01 or 2021", entry.start_date, (v) => { entry.start_date = v; schedulePreview(); saveState(); })),
-    fieldBlock("End date", textInput("present or 2023-05", entry.end_date, (v) => { entry.end_date = v; schedulePreview(); saveState(); }))
-  );
+  return el(
+      "div", {"class" : "grid-2"},
+      fieldBlock("Start date", textInput("2021-01 or 2021", entry.start_date,
+                                         (v) => {
+                                           entry.start_date = v;
+                                           schedulePreview();
+                                           saveState();
+                                         })),
+      fieldBlock("End date",
+                 textInput("present or 2023-05", entry.end_date, (v) => {
+                   entry.end_date = v;
+                   schedulePreview();
+                   saveState();
+                 })));
 }
 
 function renderHighlights(entry, type) {
-  const wrap = el("div", { class: "field-block" });
+  const wrap = el("div", {"class" : "field-block"});
   wrap.appendChild(label("Highlights"));
   const list = el("div");
   const minHeight = type === "experience" ? "96px" : "38px";
@@ -598,41 +884,48 @@ function renderHighlights(entry, type) {
       entry.highlights[i] = v;
       input.style.height = "auto";
       input.style.height = input.scrollHeight + "px";
-      schedulePreview(); saveState();
+      schedulePreview();
+      saveState();
     });
     input.style.minHeight = minHeight;
     input.style.lineHeight = "1.5";
-    const item = el("div", { class: "list-item" },
-      input,
-      iconBtn("×", () => { entry.highlights.splice(i, 1); renderAll(); })
-    );
+    const item = el("div", {"class" : "list-item"}, input, iconBtn("×", () => {
+                      entry.highlights.splice(i, 1);
+                      renderAll();
+                    }));
     list.appendChild(item);
   });
   wrap.appendChild(list);
   wrap.appendChild(addSmallBtn("Add highlight", () => {
-    entry.highlights.push(""); renderAll(); saveState();
+    entry.highlights.push("");
+    renderAll();
+    saveState();
   }));
   return wrap;
 }
 
 function renderAddSection() {
-  const wrap = el("div", { class: "section-add" });
+  const wrap = el("div", {"class" : "section-add"});
   const select = el("select");
   for (const [key, meta] of Object.entries(SECTION_TYPES)) {
-    select.appendChild(el("option", { value: key }, meta.label));
+    select.appendChild(el("option", {value : key}, meta.label));
   }
   wrap.appendChild(select);
-  wrap.appendChild(
-    el("button", { class: "btn primary", type: "button", onclick: () => {
+  wrap.appendChild(el("button", {
+    "class" : "btn primary",
+    type : "button",
+    onclick : () => {
       const type = select.value;
       state.cv.sections.push({
-        title: SECTION_TYPES[type].title,
+        title : SECTION_TYPES[type].title,
         type,
-        entries: [newEntry(type)],
+        entries : [ newEntry(type) ],
       });
-      renderAll(); saveState();
-    } }, "Add section")
-  );
+      renderAll();
+      saveState();
+    }
+  },
+                      "Add section"));
   return wrap;
 }
 
@@ -641,9 +934,11 @@ function currentSectionOf(entry) {
 }
 
 function moveSection(from, to) {
-  if (to < 0 || to >= state.cv.sections.length) return;
+  if (to < 0 || to >= state.cv.sections.length) {
+    return;
+  }
   const arr = state.cv.sections;
-  [arr[from], arr[to]] = [arr[to], arr[from]];
+  [arr[from], arr[to]] = [ arr[to], arr[from] ];
   renderAll();
   schedulePreview();
   saveState();
@@ -652,29 +947,52 @@ function moveSection(from, to) {
 /* ----------------------------------------------------------- load defaults */
 
 function inferType(entries) {
-  if (!entries || entries.length === 0) return "experience";
+  if (!entries || entries.length === 0) {
+    return "experience";
+  }
   const first = entries[0];
-  if (typeof first === "string") return "summary";
-  if ("company" in first && "position" in first) return "experience";
-  if ("institution" in first) return "education";
-  if ("label" in first && "details" in first) return "skills";
-  if ("bullet" in first) return "certifications";
-  if ("name" in first) return "projects";
+  if (typeof first === "string") {
+    return "summary";
+  }
+  if ("company" in first && "position" in first) {
+    return "experience";
+  }
+  if ("institution" in first) {
+    return "education";
+  }
+  if ("label" in first && "details" in first) {
+    return "skills";
+  }
+  if ("bullet" in first) {
+    return "certifications";
+  }
+  if ("name" in first) {
+    return "projects";
+  }
   return "experience";
 }
 
 function convertEntries(type, entries) {
   if (type === "summary") {
     const first = entries[0];
-    return [{ text: typeof first === "string" ? first : (first?.text || "") }];
+    if (typeof first === "string") {
+      return [ {text : first} ];
+    }
+    const text = first ? first.text : "";
+    return [ {text : text || ""} ];
   }
   return entries.map((e) => {
     const o = {};
     for (const [k, v] of Object.entries(e)) {
-      if (k === "highlights") o.highlights = Array.isArray(v) ? [...v] : [];
-      else o[k] = v;
+      if (k === "highlights") {
+        o.highlights = Array.isArray(v) ? [...v ] : [];
+      } else {
+        o[k] = v;
+      }
     }
-    if (!o.highlights) o.highlights = [];
+    if (!o.highlights) {
+      o.highlights = [];
+    }
     return o;
   });
 }
@@ -688,39 +1006,47 @@ function applyDefaults(data) {
   state.cv.phone = cv.phone || "";
   state.cv.website = cv.website || "";
   state.cv.photo = cv.photo || "";
-  state.cv.social_networks = (cv.social_networks || []).map((n) => ({ ...n }));
-  state.cv.sections = Object.entries(cv.sections || {}).map(([title, entries]) => {
+  state.cv.social_networks =
+      (cv.social_networks || []).map((n) => copyObject(n));
+  state.cv.sections = Object.entries(cv.sections || {}).map((pair) => {
+    const title = pair[0];
+    const entries = pair[1];
     const type = inferType(entries);
-    return { title: toTitleCase(title), type, entries: convertEntries(type, entries) };
+    return {
+      title : toTitleCase(title),
+      type,
+      entries : convertEntries(type, entries)
+    };
   });
 
   const design = data.design || {};
   state.design.theme = design.theme || "engineeringresumes";
-  state.design.pageSize = "a4";
-  state.design.showFooter = false;
-  state.design.showTopNote = false;
-  state.design.alignment = "justified";
-  state.design.lineSpacing = "0.5em";
-  state.design.fontFamily = "XCharter";
-  state.design.margins = { top: "0.7in", bottom: "0.7in", left: "0.7in", right: "0.7in" };
-  state.design.underlineLinks = true;
-  state.design.showExternalLinkIcon = false;
-  state.design.header = design.header || null;
   const page = design.page || {};
-  if (page.size) state.design.pageSize = page.size;
-  if (page.show_footer !== undefined) state.design.showFooter = page.show_footer;
-  if (page.show_top_note !== undefined) state.design.showTopNote = page.show_top_note;
-  if (page.top_margin) state.design.margins.top = page.top_margin;
-  if (page.bottom_margin) state.design.margins.bottom = page.bottom_margin;
-  if (page.left_margin) state.design.margins.left = page.left_margin;
-  if (page.right_margin) state.design.margins.right = page.right_margin;
   const typography = design.typography || {};
-  if (typography.alignment) state.design.alignment = typography.alignment;
-  if (typography.line_spacing) state.design.lineSpacing = typography.line_spacing;
   const links = design.links || {};
-  if (links.underline !== undefined) state.design.underlineLinks = links.underline;
+  const fontFamily = typography.font_family;
+  state.design.pageSize = page.size || "a4";
+  state.design.showFooter = !!page.show_footer;
+  state.design.showTopNote = !!page.show_top_note;
+  state.design.margins = {
+    top : page.top_margin || "",
+    bottom : page.bottom_margin || "",
+    left : page.left_margin || "",
+    right : page.right_margin || "",
+  };
+  state.design.alignment = typography.alignment || "justified";
+  state.design.lineSpacing = typography.line_spacing || "";
+  state.design.fontFamily =
+      (typeof fontFamily === "string" ? fontFamily
+                                      : fontFamily && fontFamily.body) ||
+      "";
+  state.design.underlineLinks = links.underline !== false;
   state.design.showExternalLinkIcon = !!links.show_external_link_icon;
-  const accent = (design.colors && (design.colors.section_titles || design.colors.name)) || "#4f46e5";
+  state.design.header = design.header || null;
+  sanitizeDesign(state.design);
+  const accent =
+      (design.colors && (design.colors.section_titles || design.colors.name)) ||
+      "#4f46e5";
   state.design.accent = toHex(accent) === "#000000" ? "#4f46e5" : toHex(accent);
 
   state.locale = data.locale || {};
@@ -730,39 +1056,104 @@ function applyDefaults(data) {
 function saveState() {
   try {
     localStorage.setItem("rendercv_state", JSON.stringify({
-      cv: state.cv,
-      design: state.design,
-      locale: state.locale,
-      settings: state.settings,
-      ui: state.ui,
+      cv : state.cv,
+      design : state.design,
+      locale : state.locale,
+      settings : state.settings,
+      ui : state.ui,
     }));
-  } catch {}
+  } catch (_err) {
+    // Storage full or unavailable (e.g. private mode): keep working unsaved.
+  }
 }
 
 function loadState() {
   try {
     const raw = localStorage.getItem("rendercv_state");
-    if (!raw) return null;
+    if (!raw) {
+      return null;
+    }
     return JSON.parse(raw);
-  } catch {
+  } catch (err) {
+    // Corrupt or unreadable saved state: start from the defaults instead.
+    console.warn("Ignoring unreadable saved state", err);
     return null;
   }
 }
 
+/* Shallow-copy own enumerable properties of each source into a new object. */
+function copyObject(...sources) {
+  const out = {};
+  for (const src of sources) {
+    if (src === null || src === undefined) {
+      continue;
+    }
+    for (const key of Object.keys(src)) {
+      if (key !== "__proto__") {
+        out[key] = src[key];
+      }
+    }
+  }
+  return out;
+}
+
+/* Drop saved design values RenderCV would reject (e.g. from older versions). */
+function sanitizeDesign(d) {
+  if (!Object.prototype.hasOwnProperty.call(PAGE_SIZES, d.pageSize)) {
+    d.pageSize = "a4";
+  }
+  if (!Object.prototype.hasOwnProperty.call(BODY_ALIGNMENTS, d.alignment)) {
+    d.alignment = "justified";
+  }
+  if (typeof d.fontFamily !== "string" ||
+      (d.fontFamily !== "" && !FONT_FAMILIES.includes(d.fontFamily))) {
+    d.fontFamily = "";
+  }
+  if (typeof d.lineSpacing !== "string") {
+    d.lineSpacing = "";
+  }
+  for (const side of MARGIN_SIDES) {
+    if (typeof d.margins[side] !== "string") {
+      d.margins[side] = "";
+    }
+  }
+  d.showFooter = !!d.showFooter;
+  d.showTopNote = !!d.showTopNote;
+  d.underlineLinks = d.underlineLinks !== false;
+  d.showExternalLinkIcon = !!d.showExternalLinkIcon;
+}
+
 function mergeState(saved) {
-  if (!saved) return;
+  if (!saved) {
+    return;
+  }
   if (saved.cv) {
-    state.cv = { ...state.cv, ...saved.cv };
-    if (saved.cv.social_networks) state.cv.social_networks = saved.cv.social_networks;
-    if (saved.cv.sections) state.cv.sections = saved.cv.sections;
+    state.cv = copyObject(state.cv, saved.cv);
+    if (saved.cv.social_networks) {
+      state.cv.social_networks = saved.cv.social_networks;
+    }
+    if (saved.cv.sections) {
+      state.cv.sections = saved.cv.sections;
+    }
   }
   if (saved.design) {
-    if (saved.design.margins) state.design.margins = { ...state.design.margins, ...saved.design.margins };
-    state.design = { ...state.design, ...saved.design };
+    const savedMargins = saved.design.margins;
+    const margins = copyObject(
+        state.design.margins,
+        savedMargins && typeof savedMargins === "object" ? savedMargins : null);
+    state.design = copyObject(state.design, saved.design);
+    state.design.margins = margins;
+    sanitizeDesign(state.design);
   }
-  if (saved.locale) state.locale = { ...state.locale, ...saved.locale };
-  if (saved.settings) state.settings = { ...state.settings, ...saved.settings };
-  if (saved.ui) state.ui = { ...state.ui, ...saved.ui };
+  if (saved.locale) {
+    state.locale = copyObject(state.locale, saved.locale);
+  }
+  if (saved.settings) {
+    state.settings = copyObject(state.settings, saved.settings);
+  }
+  if (saved.ui) {
+    state.ui = copyObject(state.ui, saved.ui);
+  }
 }
 
 /* ----------------------------------------------------------- bootstrap */
@@ -782,7 +1173,7 @@ async function init() {
 
     const themeSel = $(THEME_SELECT);
     (themes.themes || []).forEach((t) => {
-      themeSel.appendChild(el("option", { value: t }, themeDisplayName(t)));
+      themeSel.appendChild(el("option", {value : t}, themeDisplayName(t)));
     });
 
     const validThemes = new Set((themes.themes || []).map(String));
@@ -819,12 +1210,15 @@ async function init() {
       formatActiveField("**", "**");
       saveState();
     });
-    document.querySelector(".format-toolbar--global [data-action='italic']").addEventListener("click", () => {
-      formatActiveField("*", "*");
-      saveState();
-    });
+    document.querySelector(".format-toolbar--global [data-action='italic']")
+        .addEventListener("click", () => {
+          formatActiveField("*", "*");
+          saveState();
+        });
     $(EDITOR_SELECT).addEventListener("focusin", (e) => {
-      if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") setActiveField(e.target);
+      if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") {
+        setActiveField(e.target);
+      }
     });
 
     renderAll();
@@ -835,8 +1229,12 @@ async function init() {
 }
 
 function toHex(color) {
-  if (!color) return "#4f46e5";
-  if (color.startsWith("#")) return color;
+  if (!color) {
+    return "#4f46e5";
+  }
+  if (color.startsWith("#")) {
+    return color;
+  }
   const m = color.match(/(\d+),\s*(\d+),\s*(\d+)/);
   if (m) {
     const h = (n) => Number.parseInt(n, 10).toString(16).padStart(2, "0");
@@ -846,22 +1244,21 @@ function toHex(color) {
 }
 
 function toTitleCase(str) {
-  return String(str || "")
-    .trim()
-    .replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+  return String(str || "").trim().replace(
+      /\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 }
 
 function themeDisplayName(name) {
   const map = {
-    classic: "Classic",
-    ember: "Ember",
-    engineeringclassic: "Engineering Classic",
-    engineeringresumes: "Engineering Resumes",
-    harvard: "Harvard",
-    ink: "Ink",
-    moderncv: "Modern Cv",
-    opal: "Opal",
-    sb2nov: "Sb2Nov",
+    classic : "Classic",
+    ember : "Ember",
+    engineeringclassic : "Engineering Classic",
+    engineeringresumes : "Engineering Resumes",
+    harvard : "Harvard",
+    ink : "Ink",
+    moderncv : "Modern Cv",
+    opal : "Opal",
+    sb2nov : "Sb2Nov",
   };
   return map[name] || toTitleCase(name);
 }

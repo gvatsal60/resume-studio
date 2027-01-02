@@ -569,6 +569,10 @@ textarea {
   cursor: pointer;
   user-select: none;
 }
+input.invalid,
+input.invalid:focus {
+  border-color: var(--danger);
+}
 .design-toggle input {
   width: 16px;
   height: 16px;
@@ -681,6 +685,9 @@ textarea {
     border-left: none;
     border-top: 1px solid var(--line);
     height: 80vh;
+  }
+  .grid-4 {
+    grid-template-columns: repeat(2, 1fr);
   }
   .topbar-controls {
     width: 100%;
