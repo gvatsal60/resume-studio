@@ -315,7 +315,9 @@ function buildPayload() {
   const cv = state.cv;
   const sections = {};
   for (const s of cv.sections) {
-    sections[toTitleCase(s.title)] = entriesToData(s.type, s.entries);
+    // Sent exactly as typed: RenderCV keeps any key with a space or capital
+    // letter as-is, so "AWS Certifications" stays "AWS Certifications".
+    sections[String(s.title || "").trim()] = entriesToData(s.type, s.entries);
   }
   const out = {
     cv : {
@@ -1013,7 +1015,7 @@ function applyDefaults(data) {
     const entries = pair[1];
     const type = inferType(entries);
     return {
-      title : toTitleCase(title),
+      title : sectionKeyToTitle(title),
       type,
       entries : convertEntries(type, entries)
     };
@@ -1244,6 +1246,30 @@ function toHex(color) {
     return "#" + h(m[1]) + h(m[2]) + h(m[3]);
   }
   return "#4f46e5";
+}
+
+/* Mirrors RenderCV's dictionary_key_to_proper_section_title so the editor shows
+ * the heading the PDF will show: keys with a space or capital letter are kept
+ * as-is; snake_case keys become title case with small words lowercased. */
+const SMALL_TITLE_WORDS = new Set([
+  "a",    "and",  "as",   "at",  "but",  "by",   "for",  "from", "if", "in",
+  "into", "like", "near", "nor", "of",   "off",  "on",   "onto", "or", "over",
+  "so",   "than", "that", "to",  "upon", "when", "with", "yet"
+]);
+
+function capitalizeTitleWord(word) {
+  if (SMALL_TITLE_WORDS.has(word)) {
+    return word;
+  }
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+function sectionKeyToTitle(key) {
+  const text = String(key || "");
+  if (text.includes(" ") || text !== text.toLowerCase()) {
+    return text;
+  }
+  return text.replace(/_/g, " ").split(" ").map(capitalizeTitleWord).join(" ");
 }
 
 function toTitleCase(str) {
