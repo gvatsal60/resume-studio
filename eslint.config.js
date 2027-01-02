@@ -1,6 +1,4 @@
 /* jshint esversion: 11, node: true */
-"use strict";
-
 module.exports = [
   {
     files : [ "frontend/**/*.js" ],

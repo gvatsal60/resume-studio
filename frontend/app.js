@@ -844,7 +844,7 @@ function applyDefaults(data) {
   state.cv.website = cv.website || "";
   state.cv.photo = cv.photo || "";
   state.cv.social_networks =
-      (cv.social_networks || []).map((n) => Object.assign({}, n));
+      (cv.social_networks || []).map((n) => copyObject(n));
   state.cv.sections = Object.entries(cv.sections || {}).map((pair) => {
     const title = pair[0];
     const entries = pair[1];
@@ -894,12 +894,25 @@ function loadState() {
   }
 }
 
+/* Shallow-copy own enumerable properties of each source into a new object. */
+function copyObject(...sources) {
+  const out = {};
+  for (const src of sources) {
+    for (const key of Object.keys(src)) {
+      if (key !== "__proto__") {
+        out[key] = src[key];
+      }
+    }
+  }
+  return out;
+}
+
 function mergeState(saved) {
   if (!saved) {
     return;
   }
   if (saved.cv) {
-    state.cv = Object.assign({}, state.cv, saved.cv);
+    state.cv = copyObject(state.cv, saved.cv);
     if (saved.cv.social_networks) {
       state.cv.social_networks = saved.cv.social_networks;
     }
@@ -908,16 +921,16 @@ function mergeState(saved) {
     }
   }
   if (saved.design) {
-    state.design = Object.assign({}, state.design, saved.design);
+    state.design = copyObject(state.design, saved.design);
   }
   if (saved.locale) {
-    state.locale = Object.assign({}, state.locale, saved.locale);
+    state.locale = copyObject(state.locale, saved.locale);
   }
   if (saved.settings) {
-    state.settings = Object.assign({}, state.settings, saved.settings);
+    state.settings = copyObject(state.settings, saved.settings);
   }
   if (saved.ui) {
-    state.ui = Object.assign({}, state.ui, saved.ui);
+    state.ui = copyObject(state.ui, saved.ui);
   }
 }
 
