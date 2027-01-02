@@ -3,7 +3,6 @@
 /* jshint -W097 */
 /* jshint -W138 */
 /* global AUTOPREVIEW_CHECKBOX, THEME_SELECT, EDITOR_SELECT, BOLD_BUTTON */
-/* global crypto */
 
 "use strict";
 
@@ -37,10 +36,13 @@ function el(tag, attrs = {}, ...children) {
 
 const uid = () => {
   const a = new Uint8Array(7);
-  crypto.getRandomValues(a);
+  window.crypto.getRandomValues(a);
   return Array.from(a, b => b.toString(36)).join('');
 };
 
+/**
+ * @param {string} text
+ */
 function label(text) { return el("label", {class : "lbl"}, text); }
 
 function textInput(placeholder, value, onInput, type = "text") {
@@ -898,6 +900,9 @@ function loadState() {
 function copyObject(...sources) {
   const out = {};
   for (const src of sources) {
+    if (src === null || src === undefined) {
+      continue;
+    }
     for (const key of Object.keys(src)) {
       if (key !== "__proto__") {
         out[key] = src[key];
