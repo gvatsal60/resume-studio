@@ -58,12 +58,12 @@ repos:
       - id: mypy
   # Pyupgrade for modernizing Python syntax
   - repo: https://github.com/asottile/pyupgrade
-    rev: "v3.21.2"
+    rev: "v3.22.0"
     hooks:
       - id: pyupgrade
   # Autopep8 for auto-formatting Python code
   - repo: https://github.com/hhatto/autopep8
-    rev: "v2.3.2"
+    rev: "v2.4.0"
     hooks:
       - id: autopep8
   # Isort for sorting Python imports
@@ -78,7 +78,7 @@ repos:
       - id: flake8
   # Clang-format for formatting C, C++, and JavaScript files
   - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: "v23.1.1"
+    rev: "v23.1.8"
     hooks:
       - id: clang-format
   # ESLint for linting JavaScript and TypeScript files
@@ -109,7 +109,7 @@ repos:
         exclude: ^frontend/styles\.css$
   # Nbstripout for stripping output from Jupyter Notebooks
   - repo: https://github.com/kynan/nbstripout
-    rev: "0.9.1"
+    rev: "0.9.2"
     hooks:
       - id: nbstripout
   # shfmt hook for formatting shell scripts
@@ -165,7 +165,7 @@ repos:
       - id: sqlfluff-fix
   # RuboCop for linting Ruby files
   - repo: https://github.com/rubocop/rubocop
-    rev: "v1.91.0"
+    rev: "v1.93.0"
     hooks:
       - id: rubocop
   # Terraform-py for formatting and validating Terraform files
