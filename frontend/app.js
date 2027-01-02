@@ -503,8 +503,8 @@ function renderDesignPanel() {
   const margins = el("div", {"class" : "grid-4"});
   for (const side of MARGIN_SIDES) {
     margins.appendChild(fieldBlock(
-        "Margin " + side,
-        designInput("margin-" + side, d.margins[side], "Theme default",
+        `Margin ${side}`,
+        designInput(`margin-${side}`, d.margins[side], "Theme default",
                     (v) => { d.margins[side] = v; })));
   }
   card.appendChild(margins);
@@ -1036,10 +1036,7 @@ function applyDefaults(data) {
   };
   state.design.alignment = typography.alignment || "justified";
   state.design.lineSpacing = typography.line_spacing || "";
-  state.design.fontFamily =
-      (typeof fontFamily === "string" ? fontFamily
-                                      : fontFamily && fontFamily.body) ||
-      "";
+  state.design.fontFamily = fontFamilyName(fontFamily);
   state.design.underlineLinks = links.underline !== false;
   state.design.showExternalLinkIcon = !!links.show_external_link_icon;
   state.design.header = design.header || null;
@@ -1097,25 +1094,31 @@ function copyObject(...sources) {
   return out;
 }
 
+/* RenderCV accepts one font name or a per-role map; the panel edits the body
+ * font. */
+function fontFamilyName(fontFamily) {
+  if (typeof fontFamily === "string") {
+    return fontFamily;
+  }
+  return fontFamily ? fontFamily.body || "" : "";
+}
+
+function oneOf(value, allowed, fallback) {
+  return allowed.includes(value) ? value : fallback;
+}
+
+function stringOr(value, fallback) {
+  return typeof value === "string" ? value : fallback;
+}
+
 /* Drop saved design values RenderCV would reject (e.g. from older versions). */
 function sanitizeDesign(d) {
-  if (!Object.prototype.hasOwnProperty.call(PAGE_SIZES, d.pageSize)) {
-    d.pageSize = "a4";
-  }
-  if (!Object.prototype.hasOwnProperty.call(BODY_ALIGNMENTS, d.alignment)) {
-    d.alignment = "justified";
-  }
-  if (typeof d.fontFamily !== "string" ||
-      (d.fontFamily !== "" && !FONT_FAMILIES.includes(d.fontFamily))) {
-    d.fontFamily = "";
-  }
-  if (typeof d.lineSpacing !== "string") {
-    d.lineSpacing = "";
-  }
+  d.pageSize = oneOf(d.pageSize, Object.keys(PAGE_SIZES), "a4");
+  d.alignment = oneOf(d.alignment, Object.keys(BODY_ALIGNMENTS), "justified");
+  d.fontFamily = oneOf(d.fontFamily, [ "" ].concat(FONT_FAMILIES), "");
+  d.lineSpacing = stringOr(d.lineSpacing, "");
   for (const side of MARGIN_SIDES) {
-    if (typeof d.margins[side] !== "string") {
-      d.margins[side] = "";
-    }
+    d.margins[side] = stringOr(d.margins[side], "");
   }
   d.showFooter = !!d.showFooter;
   d.showTopNote = !!d.showTopNote;
